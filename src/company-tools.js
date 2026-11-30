@@ -30,7 +30,7 @@ export function companyTools(store, office, run, {github, signal} = {}) {
     add(spec('office_usage', '查询公司、小组和员工的 Token 用量、预留和可用余额'), readUsage);
   }
   if (run.kind === 'task') {
-    add(spec('office_task_discussion', '读取当前任务的新评论及 @ 对象。子任务可用 parent=true 读取父任务讨论。',
+    add(spec('office_task_discussion', '读取当前任务及直接子任务的内部 ID、编号、状态、新评论和 @ 对象。子任务可用 parent=true 读取父任务讨论。派单依赖请使用返回的 id。',
       {parent:flag}), args => office.taskDiscussion(run, args.parent === true));
     add(spec('office_post_comment', '在当前任务发表评论，可回复指定评论或 @ 同事。@ Agent 会异步排队回复。子任务可用 parent=true 发到父任务。',
       {text, replyToId:text, mentions:strings, parent:flag, emailMentions:flag}, ['text']), args => office.commentTask(run.taskId, args, run));
@@ -53,7 +53,7 @@ export function companyTools(store, office, run, {github, signal} = {}) {
         ['scope', 'targetId', 'limit']), args => office.setBudget(args, run));
     }
     if (run.agent.role === 'lead') {
-      add(spec('office_create_task', '把当前任务拆出一个子任务，可指定 Agent、真人负责人和前置依赖。返回子任务 ID。',
+      add(spec('office_create_task', '把当前任务拆出一个子任务，可指定 Agent、真人负责人和前置依赖。dependencyIds 必须使用内部任务 id，可通过 office_task_discussion 查询，不能使用展示编号。返回子任务 ID。',
         {title:text, description:text, acceptance:text, assigneeId:text, humanId:text, dependencyIds:strings},
         ['title', 'description', 'acceptance']), args => office.saveTask({
         title:args.title, description:args.description, acceptance:args.acceptance,

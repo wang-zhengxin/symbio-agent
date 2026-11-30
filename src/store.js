@@ -59,7 +59,7 @@ export function openStore(path) {
     'layout.workstations_added', 'layout.workstations_removed', 'layout.furniture_saved',
     'account.registered', 'account.updated', 'account.email-bound',
     'github.connected', 'github.verified', 'github.disconnected', 'github.repository_saved',
-    'github.repository_removed', 'github.operation'
+    'github.repository_removed', 'github.operation', 'feishu.saved', 'feishu.deleted', 'feishu.command'
   ) ORDER BY seq DESC LIMIT 100`);
   const officeActivity = db.prepare(`SELECT * FROM events WHERE
     type IN ('run.started', 'run.failed', 'run.interrupted', 'task.comment', 'candidate.reviewed',

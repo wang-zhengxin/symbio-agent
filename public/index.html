@@ -150,12 +150,17 @@
                 <div id="task-reply-target" class="task-reply-target" hidden>
                   <span></span><button type="button" id="task-reply-clear">取消回复</button>
                 </div>
-                <label><span>发表评论</span><textarea name="text" maxlength="4000" placeholder="写下进展、问题或交接信息…" required></textarea></label>
+                <div class="task-composer-group">
+                  <label class="task-composer-label" for="task-comment-text">发表评论</label>
+                  <div class="task-composer-field">
+                    <div id="task-mention-suggest" class="task-mention-suggest" role="listbox" aria-label="提及成员建议" hidden></div>
+                    <textarea id="task-comment-text" name="text" maxlength="4000" placeholder="写下进展、问题或交接信息…输入 @ 可直接提及成员" required></textarea>
+                  </div>
+                </div>
                 <div id="task-comment-mentions" class="task-comment-mentions" aria-label="已提及的成员" hidden></div>
-                <label id="task-mention-picker" hidden>选择 @ 成员<span class="select-control"><select id="task-mention-select"></select></span></label>
                 <label class="checkbox task-email-option"><input type="checkbox" name="emailMentions" checked>向已开启邮件通知的 @ 用户发送评论</label>
                 <div class="modal-comment-actions">
-                  <button id="task-mention-button" class="chevron-trigger" type="button" aria-controls="task-mention-picker" aria-expanded="false">@ 成员</button>
+                  <button id="task-mention-button" class="chevron-trigger" type="button" aria-controls="task-mention-suggest" aria-expanded="false">@ 成员</button>
                   <p class="error" role="alert"></p><button class="primary" type="submit">发表评论</button>
                 </div>
               </form>

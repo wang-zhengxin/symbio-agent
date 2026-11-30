@@ -18,10 +18,11 @@ function validateReport(input) {
   if (!Array.isArray(input.installed) || input.installed.length > known.length ||
       !Array.isArray(input.processes) || input.processes.length > 150) fail('采集清单无效');
   if (processScan === 'unavailable' && input.processes.length) fail('进程扫描结果无效');
+  if (input.executionCli !== undefined && (!Array.isArray(input.executionCli) || input.executionCli.length > known.length || input.executionCli.some(provider => !known.includes(provider)))) fail('执行 CLI 清单无效');
   const found = new Map();
   for (const provider of input.installed) {
     choice(provider, known, '运行器');
-    found.set('install:' + provider, {provider, kind: 'installation'});
+    found.set('install:' + provider, {provider, kind: 'installation', executionCli:input.executionCli?.includes(provider) === true});
   }
   for (const row of input.processes) {
     if (!row || typeof row !== 'object') fail('进程记录无效');
@@ -82,6 +83,7 @@ export function createDiscovery(store) {
       const candidate = get('candidate', id);
       const machine = candidate && get('machine', candidate.machineId);
       if (!candidate || candidate.kind === 'process') fail('请选择运行器接入，进程仅供诊断', 409);
+      if (candidate.kind === 'service') fail('旧接口已停用，请接入本机客户端', 409);
       if (!machine || machine.status !== 'online' || !candidate.present) fail('来源离线或未检测到运行器，请重新扫描后接入', 409);
       if (runnerConnected(candidate)) return candidate;
       const updated = put('candidate', {...candidate, status:'connected', connectionStatus:'connected', connectedAt:now()});

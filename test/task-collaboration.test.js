@@ -81,7 +81,13 @@ test('A running lead can split work and exchange scoped threaded replies without
   assert.equal(detail.task.lastRunId, run.id);
   assert.equal(detail.task.status, 'in_progress');
   assert.equal(settings.inbox().events[0].payload.id, reply.id);
-  assert.equal(tool('office_task_discussion', {}).comments.at(-1).id, reply.id);
+  office.saveTask({title:'无关任务', assigneeId:lead.id});
+  const discussion = tool('office_task_discussion', {});
+  assert.equal(discussion.comments.at(-1).id, reply.id);
+  assert.equal(discussion.task.id, parent.id);
+  assert.deepEqual(discussion.subtasks.map(item => item.id), [child.id]);
+  assert.equal(discussion.subtasks[0].number, child.number);
+  assert.equal(discussion.subtasks[0].status, 'todo');
   const childRun = tool('office_start_subtask', {taskId:child.id});
   office.finish(run.id, 'completed');
   assert.throws(() => office.taskStatus(parent.id, 'done'), {status:409});

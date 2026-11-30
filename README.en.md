@@ -1,8 +1,8 @@
 # Symbio Agent · Local-First Multi-Agent Collaboration Workspace
 
-[Live Product Page & 3D Demo](https://wang-zhengxin.github.io/symbio-agent/) · [Live Product Site & 3D Demo](https://wang-zhengxin.github.io/symbio-agent/) · [简体中文](README.md) · [Deployment Guide (ZH)](docs/DEPLOYMENT.md) · [Agent Onboarding (ZH)](docs/AGENT_ONBOARDING.md) · [Remote Collector Guide (ZH)](docs/REMOTE_COLLECTOR_GUIDE.md) · [GitHub Integration (ZH)](docs/GITHUB_INTEGRATION.md)
+[Live Product Page & 3D Demo](https://wang-zhengxin.github.io/symbio-agent/) · [Live Product Site & 3D Demo](https://wang-zhengxin.github.io/symbio-agent/) · [简体中文](README.md) · [Deployment Guide (ZH)](docs/DEPLOYMENT.md) · [Agent Onboarding (ZH)](docs/AGENT_ONBOARDING.md) · [Remote Collector Guide (ZH)](docs/REMOTE_COLLECTOR_GUIDE.md) · [GitHub Integration (ZH)](docs/GITHUB_INTEGRATION.md) · [Feishu Integration (ZH)](docs/FEISHU_INTEGRATION.md)
 
-**Symbio Agent** is an independently built, local-first workspace where human teammates and AI agents (Codex, Pi, and observed CLI runtimes) collaborate inside an interactive **3D digital office**. It unifies spatial office building, desk assignment, squads, Skills, MCP tools, task boards, multi-round meetings, shared file review, and three-tier token budgets. All state and run events live in local SQLite and stream to browsers in real time over SSE.
+**Symbio Agent** is an independently built, local-first workspace where human teammates and AI agents (Codex, Pi, Antigravity, Claude Code, OpenCode, WorkBuddy, and DeepSeek) collaborate inside an interactive **3D digital office**. It unifies spatial office building, desk assignment, squads, Skills, MCP tools, task boards, multi-round meetings, shared file review, and three-tier token budgets. All state and run events live in local SQLite and stream to browsers in real time over SSE.
 
 ---
 
@@ -10,6 +10,7 @@
 
 - **3D Digital Office & From-Scratch Space Builder**: Extend the built-in office layout or switch to **From-Scratch Custom Space** (`24m × 20m` architectural grid) and build an office in three steps: (1) draw orthogonal walls & `1.4m` doorways with magnetic corner/T-junction/box-alignment snapping (`Alt` to bypass), (2) lay multi-material floor slabs (`carpet`, `wood`, `stone`, `sage`) or autofill from drawn wall bounds in one click, and (3) place workstations (`D-01..`), 4 functional zone fixtures (boss desk, reception counter, conference table, break table), area rugs, and 8 decor items. Includes 2D A\* obstacle/doorway pathfinding, 24-hour dynamic lighting, and independent randomized break scheduling.
 - **Runtime Discovery & Remote Collection**: Auto-scans local PATH/processes and pairs remote hosts via the standalone `symbio` (`symbio-agent-collector`) CLI, recognizing Codex, Pi, Claude Code, Gemini CLI, OpenCode, Aider, Cursor Agent, Copilot CLI, Qwen Code, Kiro CLI, OpenClaw, WorkBuddy, and Antigravity. Connecting a runtime is decoupled from creating staff so multiple agents can share one runtime.
+- **Managed task execution**: The Symbio server launches installed Codex, Pi, Antigravity, Claude Code, OpenCode, WorkBuddy (CodeBuddy CLI), and DeepSeek Harness clients. See the [runtime setup and capability guide](docs/MANAGED_RUNTIMES.md) for credentials, tools, and deployment steps.
 - **Organization, Skills, MCP & GitHub Governance**: Manage mixed human/AI squads, download commit-pinned Skills from public catalogs or import `SKILL.md`, configure Streamable HTTP / stdio MCP tool allowlists, grant repo-scoped GitHub access, and safely delete squads, skills, MCP servers, labels, and custom properties with atomic cascading cleanup and audit logs.
 - **Task Flow, Meetings & Three-Way Delivery Review**: Switch between board, list, and table views (with CSV export), schedule one-time dispatches, break down subtasks, `@mention` humans or agents in threads, escalate 2-person chats into 3+ meeting room rounds, and approve shared project deliverables with baseline/current/draft three-way diff and conflict detection.
 - **Three-Tier Token Budgets & Local Security**: Enforce company, squad, and individual token allowances with pre-run reservations; bind to `127.0.0.1` by default with admin/member role isolation and read-only / run-directory sandbox modes.
@@ -108,10 +109,14 @@ Switch seamlessly between **Default Layout Extension** (`default`) and **From-Sc
 
 ### Skills, MCP, GitHub & Safe Deletion
 
-- **Settings** uses a three-column layout across Personal Settings, Workspace Management, Task Configuration, Connections & Extensions (GitHub / MCP), and System Records (last 100 audit events).
+- **Settings** uses a three-column layout across Personal Settings, Workspace Management, Task Configuration, Connections & Extensions (GitHub / Feishu / MCP), and System Records (last 100 audit events).
 - **Atomic Cascading Deletion**: Squads, Skills, MCP servers, labels, and custom properties can be deleted cleanly with confirmation modals; all references across agents, humans, tasks, zones, and budgets are cleaned up atomically and audited.
 - **Skills & MCP**: Download commit-pinned skill directories from Anthropic Skills, OpenAI Plugins, Vercel Agent Skills, skills.sh, and SkillsMP (stored under `OFFICE_DATA_DIR/skill-packages/`), or import `SKILL.md` manually. Configure Streamable HTTP (`OFFICE_MCP_*` bearer env refs) or local stdio MCP servers with explicit tool allowlists.
 - **GitHub Access**: Connect the host's local `gh` login under **Settings → Integrations → GitHub** with per-repo operation grants that agents can narrow further, fully audited.
+
+### Feishu Bot Identities
+
+Bind each Agent to a separate Feishu self-built app bot in **Settings → Integrations → Feishu**. Authorized users can create, run and query tasks through private messages or group mentions, add comments, and receive results in the original chat. The service uses a long connection without a public webhook endpoint. New tasks default to pending; execution continues to enforce the Agent's existing permissions. Configure app credentials, user/group allowlists, and publish the app in Feishu before live use. See the [setup and usage guide (ZH)](docs/FEISHU_INTEGRATION.md).
 
 ### Runtime Discovery & Remote Collector (`symbio`)
 
@@ -152,3 +157,7 @@ npm test
 ```
 
 The test suite verifies transaction rollback, concurrent token reservations and idempotent reporting, meeting upgrades/cancellation, role tool permissions, Codex/Pi protocol replay, discovery/remote collector, GitHub integration, skill downloads, shared delivery conflicts, cascading deletion, staggered break scheduling, 3D desk assignment, from-scratch custom space validation, magnetic corner snapping, and A\* doorway pathfinding.
+
+### Native Antigravity runtime
+
+Local `agy acp` supports task execution, streamed messages and tool events, actual token accounting, project file deliveries, office/GitHub tools, and allowlisted MCP tools. Sign in using `agy` under the service account; optionally set `OFFICE_ANTIGRAVITY_BIN` and `OFFICE_ANTIGRAVITY_PROXY`, restart, rescan, and explicitly select the executable source for existing observation-only staff. Native terminal/browser requests are currently denied; delegate command execution to a supported runtime. Remote collectors remain observation-only. See the [setup and permission guide](docs/ANTIGRAVITY_RUNTIME.md).

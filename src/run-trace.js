@@ -1,3 +1,4 @@
+import { executionRuntimes } from '../public/agent-permissions.js';
 import { redact, runtimeInstructions } from './runtimes.js';
 
 export function runTrace(run, {milestones, tools}) {
@@ -44,7 +45,7 @@ export function runTrace(run, {milestones, tools}) {
     stages, tools: [...calls.values()], toolsTruncated: tools.length > 300,
     prompt: {
       submittedAt: submitted ?? null,
-      reconstructed: run.instructions === undefined && ['codex', 'pi'].includes(run.agent.runtime),
+      reconstructed: run.instructions === undefined && executionRuntimes.includes(run.agent.runtime),
       instructions: redact(run.instructions ?? runtimeInstructions(run)),
       input: redact(run.prompt),
     },

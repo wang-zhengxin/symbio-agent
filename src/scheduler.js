@@ -2,9 +2,12 @@ import { mkdir, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { companyTools } from './company-tools.js';
 import { codexRuntime, demoRuntime, piRuntime, redact } from './runtimes.js';
+import { antigravityRuntime } from './antigravity-runtime.js';
+import { claudeRuntime, opencodeRuntime, deepseekRuntime, workbuddyRuntime } from './managed-cli-runtimes.js';
 import { prepareSkillFiles } from './skill-marketplace.js';
 
-const runtimes = new Map([['codex', codexRuntime], ['pi', piRuntime], ['demo', demoRuntime]]);
+const runtimes = new Map([['codex', codexRuntime], ['pi', piRuntime], ['antigravity', antigravityRuntime], ['demo', demoRuntime],
+  ['claude',claudeRuntime],['opencode',opencodeRuntime],['deepseek',deepseekRuntime],['workbuddy',workbuddyRuntime]]);
 
 async function artifactPaths(root) {
   const files = [];
@@ -23,7 +26,8 @@ async function artifactPaths(root) {
   return files;
 }
 
-export function createScheduler({store, office, space, github, data, concurrency, executable, piExecutable = 'pi', piProviderExtension,
+export function createScheduler({store, office, space, github, data, concurrency, executable, piExecutable = 'pi', antigravityExecutable = 'agy', piProviderExtension,
+  executables = {codex:executable, pi:piExecutable, antigravity:antigravityExecutable, claude:'claude', opencode:'opencode', workbuddy:'codebuddy', deepseek:'dsh'},
   configuration = () => ({concurrency, timeoutMinutes: 15})}) {
   const workers = new Map();
   let scheduled = false;
@@ -73,7 +77,7 @@ export function createScheduler({store, office, space, github, data, concurrency
         .map(id => store.get('mcpServer', id)).filter(server => server?.enabled) : [];
       try {
         await runtime({emit, signal: controller.signal, run, cwd,
-          executable: run.agent.runtime === 'pi' ? piExecutable : executable, piProviderExtension,
+          executable: executables[run.agent.runtime], piProviderExtension,
           mcpServers, tools: companyTools(store, office, run, {github, signal:controller.signal})});
       } finally {
         emit('runtime.finished', {});

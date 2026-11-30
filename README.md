@@ -1,6 +1,6 @@
 # Symbio Agent · 人机共生多智能体协作工作台
 
-[在线说明与 3D 交互演示](https://wang-zhengxin.github.io/symbio-agent/) · [在线产品主页与 3D 演示](https://wang-zhengxin.github.io/symbio-agent/) · [English](README.en.md) · [部署与运维手册](docs/DEPLOYMENT.md) · [运行器接入指南](docs/AGENT_ONBOARDING.md) · [远程采集客户端](docs/REMOTE_COLLECTOR_GUIDE.md) · [GitHub 授权说明](docs/GITHUB_INTEGRATION.md)
+[在线说明与 3D 交互演示](https://wang-zhengxin.github.io/symbio-agent/) · [在线产品主页与 3D 演示](https://wang-zhengxin.github.io/symbio-agent/) · [English](README.en.md) · [部署与运维手册](docs/DEPLOYMENT.md) · [运行器接入指南](docs/AGENT_ONBOARDING.md) · [远程采集客户端](docs/REMOTE_COLLECTOR_GUIDE.md) · [GitHub 授权说明](docs/GITHUB_INTEGRATION.md) · [飞书接入指南](docs/FEISHU_INTEGRATION.md)
 
 **Symbio Agent** 是一套本地优先（Local-First）的多 Agent 与真人协同办公工作台。它将真人成员与 Codex、Pi 等 AI 智能体汇聚在同一座可交互的 **3D 数字办公室** 中，统一管理空间建造、工位分配、小队组织、Skills、MCP 工具、任务流转、会议讨论、项目文件验收与三级 Token 预算。所有状态与执行事件持久化于本地 SQLite，并通过 SSE 实时同步到浏览器。
 
@@ -131,7 +131,7 @@ OFFICE_SMTP_PASS="你的 SMTP 授权码"
 | 个人设置 | 个人资料、偏好设置（外观 / 默认任务视图 / 时区）、通知 |
 | 工作区管理 | 常规（名称 / 任务前缀 / 注入上下文）、成员、账号与权限 |
 | 任务配置 | 任务状态、标签、属性（文本 / 数字 / 单选） |
-| 连接与扩展 | 集成（GitHub）、MCP |
+| 连接与扩展 | 集成（GitHub、飞书）、MCP |
 | 系统记录 | 操作记录（保留最近 100 条关键管理审计日志） |
 
 - **原子化级联安全删除**：小队、Skills、MCP 服务、任务标签与自定义属性均支持在界面中确认删除，后端在单事务内自动解绑员工/任务/预算/区域关联引用并写入审计记录。
@@ -141,13 +141,17 @@ OFFICE_SMTP_PASS="你的 SMTP 授权码"
 
 ---
 
+### 飞书 Agent 通讯身份
+
+在 **设置 → 集成 → 飞书** 为每个 Agent 绑定独立的企业自建应用机器人，支持私聊、指定群内 @、创建/执行/查询任务、评论与结果回传。采用长连接，无需公网回调地址；默认只创建待办，执行仍遵循 Agent 权限。管理员需配置应用凭据、允许的飞书用户与群聊，并在飞书发布应用。详见 [完整接入与使用指南](docs/FEISHU_INTEGRATION.md)。
+
 ## 运行器发现与远程机器采集
 
 ### 本机自动发现
 
 在 **「发现与接入」** 默认每 10 秒扫描本机 PATH、常用安装目录与可见进程（可在「运行时」调整间隔或改为手动），支持识别 Codex、Pi、Claude Code、Gemini CLI、OpenCode、Aider、Cursor Agent、Copilot CLI、Qwen Code、Kiro CLI、OpenClaw、WorkBuddy、Antigravity。
 
-新发现来源处于 **「待接入」**，管理员点击 **「接入运行器」** 后进入公司资源池，再在 **「智能体」** 创建员工并绑定，同一运行器可服务多位不同岗位的员工。本机 Codex / Pi 安装项支持平台直接派发任务；远程来源与运行中进程以 **「仅观察模式」** 纳入资产盘点。详见 [运行器接入与智能体绑定指南](docs/AGENT_ONBOARDING.md)。
+新发现来源处于 **「待接入」**，管理员点击 **「接入运行器」** 后进入公司资源池，再在 **「智能体」** 创建员工并绑定，同一运行器可服务多位不同岗位的员工。平台可派发给服务端本机的 Codex、Pi、Antigravity、Claude Code、OpenCode、WorkBuddy 的 CodeBuddy CLI 和 DeepSeek Harness。远程采集来源用于观察。各运行器的凭据和工具范围见 [运行器执行配置](docs/MANAGED_RUNTIMES.md)。详见 [运行器接入与智能体绑定指南](docs/AGENT_ONBOARDING.md)。
 
 ### 跨主机采集客户端（`symbio`）
 
@@ -170,7 +174,7 @@ symbio help
 ## 执行沙箱、公共工作区交付与财务预算
 
 - **隔离执行目录与演示模式**：每次任务执行在 `data/workspaces/<run-id>` 中独立运行；可为测试员工选择 **「演示运行器」** 在不消耗真实 Token 的情况下跑通全流程。
-- **项目公共工作区与三方对比发布**：项目文件存放于 `OFFICE_DATA_DIR/project-space/`（单文件 ≤ 16 MiB，单项目当前版本合计 ≤ 100 文件 / 128 MiB）。派单时自动快照项目资料与前置依赖至 `.office-inputs/`；Codex 将产出写入 `deliverables/` 后进入 **「待发布」**，审核人可对比 **开工基线 / 当前版本 / 本次交付** 三方差异，发现并发改动冲突时可退回重跑或确认发布新版本。
+- **项目公共工作区与三方对比发布**：项目文件存放于 `OFFICE_DATA_DIR/project-space/`（单文件 ≤ 16 MiB，单项目当前版本合计 ≤ 100 文件 / 128 MiB）。派单时自动快照项目资料与前置依赖至 `.office-inputs/`；Codex / Antigravity 将产出写入 `deliverables/` 后进入 **「待发布」**，审核人可对比 **开工基线 / 当前版本 / 本次交付** 三方差异，发现并发改动冲突时可退回重跑或确认发布新版本。
 - **人事、财务与多人会议**：将招聘类任务派给 **人事**（只读权限，可调用公司工具创建默认只读的新员工）；将额度核算派给 **财务**（查询账本并在公司总额内调整小队/个人额度）；在 **「聊天」** 选择 2 名员工发起双人交流，加入第 3 人自动转入会议室多轮发言并可一键转派后续任务。
 - **三级预算预留机制**：任务启动前按公司、小队、员工三层校验并预留额度，执行中按运行器实际上报 Token 扣减，结束后释放多余预留。
 
@@ -206,3 +210,7 @@ npm test
 测试覆盖 SQLite 事务回滚、三级 Token 并发预留与幂等上报、会议升级取消、岗位工具权限、Codex/Pi 协议回放、自动发现与远程采集、GitHub 集成、Skills 下载、公共工作区交付冲突、级联安全删除、独立随机错峰休息、3D 工位分配、从零自建空间校验、磁吸无缝转角与 A\* 穿门寻路。
 
 > 主页 Suisse 字体由 [OnlineWebFonts](https://www.onlinewebfonts.com/fonts) 提供。
+
+### Antigravity 原生运行器
+
+支持通过 `agy acp` 执行任务、流式展示回复与工具阶段、收集实际 Token、交付项目文件，并使用公司/GitHub 与授权 MCP 工具。原生终端和浏览器暂不开放。详见 [安装、登录、代理与权限说明](docs/ANTIGRAVITY_RUNTIME.md)。

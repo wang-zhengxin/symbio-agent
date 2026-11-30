@@ -1,11 +1,25 @@
-export const executionRuntimes = ['codex', 'pi'];
+export const workspaceToolRuntimes = ['claude','opencode','workbuddy','deepseek'];
+export const fileRuntimes = ['codex','antigravity',...workspaceToolRuntimes];
+export const companyToolRuntimes = fileRuntimes;
+export const mcpRuntimes = [...companyToolRuntimes,'pi'];
+export const executionRuntimes = mcpRuntimes;
+
+const runtimeDetails = {
+  codex:'Codex 已接入本机任务执行。',
+  pi:'Pi 已接入本机任务执行，内置文件和终端工具未接入。',
+  antigravity:'Antigravity 已接入本机 ACP、文件读写及公司工具；平台不开放内置终端与浏览器。',
+  claude:'Claude Code 通过本机 CLI 执行并沿用客户端登录。文件、公司工具及 MCP 由平台授予。',
+  opencode:'OpenCode 使用服务端模型凭据启动 ACP。文件、公司工具及 MCP 由平台授予。',
+  deepseek:'DeepSeek 通过本机 Harness（dsh）执行。文件和工具由平台按权限代理。',
+  workbuddy:'WorkBuddy 通过本机 CodeBuddy CLI 执行。文件、公司工具及 MCP 由平台授予。',
+};
 
 export const agentPermissionDefinitions = [
-  {key:'comments', label:'任务评论与 @ 协作', roles:['worker','lead','hr','finance'], runtimes:['codex','pi']},
-  {key:'discussions', label:'发起协作讨论', roles:['worker','lead','hr','finance'], runtimes:['codex']},
-  {key:'delegation', label:'拆分并启动子任务', roles:['lead'], runtimes:['codex']},
-  {key:'hiring', label:'提交入职档案与创建员工', roles:['hr'], runtimes:['codex']},
-  {key:'budgets', label:'调整小队与员工预算', roles:['finance'], runtimes:['codex']},
+  {key:'comments', label:'任务评论与 @ 协作', roles:['worker','lead','hr','finance'], runtimes:mcpRuntimes},
+  {key:'discussions', label:'发起协作讨论', roles:['worker','lead','hr','finance'], runtimes:companyToolRuntimes},
+  {key:'delegation', label:'拆分并启动子任务', roles:['lead'], runtimes:companyToolRuntimes},
+  {key:'hiring', label:'提交入职档案与创建员工', roles:['hr'], runtimes:companyToolRuntimes},
+  {key:'budgets', label:'调整小队与员工预算', roles:['finance'], runtimes:companyToolRuntimes},
 ];
 
 export function permissionAvailable(agent, definition) {
@@ -29,7 +43,7 @@ export function agentAuthorization(agent) {
 
 export function executionAdapterStatus(agent) {
   if (executionRuntimes.includes(agent.runtime)) return {label:'已接入执行', ready:true,
-    detail:agent.runtime === 'pi' ? 'Pi 已接入任务执行，内置文件和终端工具未接入。' : 'Codex 已接入任务执行。'};
+    detail:runtimeDetails[agent.runtime]};
   if (agent.runtime === 'demo') return {label:'演示适配器', ready:true, detail:'仅演示事件流，不调用真实模型。'};
   return {label:executionRuntimes.includes(agent.provider) ? '仅观察模式' : '未接入执行', ready:false, detail:executionRuntimes.includes(agent.provider)
     ? '当前来源仅用于发现，未绑定本机执行适配器。可在 Agent 选择中改用已接入的本机运行方式。'

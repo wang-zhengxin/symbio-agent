@@ -1,4 +1,4 @@
-import { agentCanExecute, executionRuntimes } from './agent-permissions.js';
+import { agentCanExecute, mcpRuntimes } from './agent-permissions.js';
 
 export const githubOperations = Object.freeze({
   read: '读取代码、Issue 和 PR',
@@ -20,7 +20,7 @@ export function githubScope(agent) {
 }
 
 export function githubGrants(integration, agent, scope = githubScope(agent)) {
-  if (!integration?.account || !executionRuntimes.includes(agent.runtime) || !agentCanExecute(agent) || scope.mode === 'deny') return [];
+  if (!integration?.account || !mcpRuntimes.includes(agent.runtime) || !agentCanExecute(agent) || scope.mode === 'deny') return [];
   return integration.repositories.flatMap(({id, fullName, operations}) => {
     if (scope.mode === 'inherit') return operations.length ? [{id, fullName, operations}] : [];
     if (scope.mode !== 'custom' || !scope.repositoryIds.includes(id)) return [];

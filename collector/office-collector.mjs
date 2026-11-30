@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { access, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { constants, existsSync, realpathSync } from 'node:fs';
 import { homedir, hostname } from 'node:os';
-import { delimiter, dirname, join, resolve } from 'node:path';
+import { basename, delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -22,7 +22,8 @@ export const providers = Object.freeze({
   qwen: ['qwen', 'qwen-code'],
   kiro: ['kiro-cli'],
   openclaw: ['openclaw', 'openclaw-gateway'],
-  workbuddy: ['workbuddy'],
+  workbuddy: ['workbuddy','codebuddy','codebuddy-code'],
+  deepseek: ['dsh'],
   antigravity: ['antigravity', 'agy'],
 });
 const aliases = new Map(Object.entries(providers).flatMap(([provider, names]) =>
@@ -53,6 +54,7 @@ function identify(command, name) {
   if (/^(?:node|nodejs|bun|python[\d.]*)$/.test(first)) {
     const entry = tokens[1] === '-m' ? tokens[2] : tokens[1];
     const script = executableName(entry ?? '');
+    if (/[/\\]@deepseek-ai[/\\]dsh[/\\]lib[/\\]bin\.js$/.test(entry ?? '')) return 'deepseek';
     return aliases.get(script) ??
       (/[/\\](?:@earendil-works|@mariozechner)[/\\]pi-coding-agent[/\\]/.test(entry ?? '') ? 'pi' : undefined) ??
       (/[/\\]@google[/\\]gemini-cli[/\\]/.test(entry ?? '') ? 'gemini' : undefined);
@@ -156,23 +158,39 @@ export function desktopExecutables(platform = process.platform, home = homedir()
   return result;
 }
 
+async function workbuddyCliPaths(home, platform) {
+  if (platform !== 'darwin') return [];
+  const bundles = ['/Applications',join(home,'Applications')].map(root => join(root,'WorkBuddy.app'));
+  const relocated = await Promise.all(bundles.map(async bundle => {
+    const path = await readFile(join(bundle,'Contents','Resources','real_app_path.txt'),'utf8').catch(() => '');
+    const target = path.trim();
+    return isAbsolute(target) && basename(target) === 'WorkBuddy.app' ? target : null;
+  }));
+  return [...new Set([...bundles,...relocated.filter(Boolean)])].map(bundle =>
+    join(bundle,'Contents','Resources','app.asar.unpacked','cli','bin','codebuddy'));
+}
+
 // Discovery and managed execution must locate the same CLI, including desktop-bundled binaries.
-export async function resolveProviderExecutable(provider, {env = process.env, platform = process.platform, home = homedir()} = {}) {
+export async function resolveProviderExecutable(provider, {env = process.env, platform = process.platform, home = homedir(), execution = false} = {}) {
   const windows = platform === 'win32';
   const extra = windows ? [] : [join(home, '.local', 'bin'), join(home, '.cargo', 'bin'),
     '/opt/homebrew/bin', '/usr/local/bin'];
   const paths = [...new Set([...(env.PATH ?? '').split(delimiter), ...extra].filter(Boolean))];
   const suffixes = windows ? ['', '.exe', '.cmd', '.bat'] : [''];
   const override = {codex: env.OFFICE_CODEX_BIN, pi: env.OFFICE_PI_BIN,
-    workbuddy: env.OFFICE_WORKBUDDY_BIN, antigravity: env.OFFICE_ANTIGRAVITY_BIN}[provider];
+    claude:env.OFFICE_CLAUDE_BIN, opencode:env.OFFICE_OPENCODE_BIN,
+    workbuddy:env.OFFICE_WORKBUDDY_BIN, deepseek:env.OFFICE_DEEPSEEK_BIN, antigravity: env.OFFICE_ANTIGRAVITY_BIN}[provider];
   const bundled = provider === 'codex' && platform === 'darwin'
     ? [join(home, 'Applications'), '/Applications'].flatMap(root => [
       join(root, 'ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex'),
       join(root, 'Codex.app/Contents/Resources/codex'),
     ]) : [];
   // An explicit override is authoritative; do not silently run another installation.
-  const names = override ? [override] : ['codex','pi'].includes(provider)
-    ? [provider, ...bundled] : [...(providers[provider] ?? []), ...(desktopExecutables()[provider] ?? [])];
+  let names = [...(providers[provider] ?? []), ...(desktopExecutables(platform,home,env)[provider] ?? [])];
+  if (override) names = [override];
+  else if (execution && provider === 'antigravity') names = ['agy'];
+  else if (execution && provider === 'workbuddy') names = ['codebuddy','codebuddy-code', ...await workbuddyCliPaths(home,platform)];
+  else if (['codex','pi'].includes(provider)) names = [provider,...bundled];
     for (const name of names) {
       for (const suffix of suffixes) {
         const candidates = /[/\\]/.test(name) ? [name + suffix] : paths.map(path => join(path, name + suffix));
@@ -195,15 +213,17 @@ export async function installedProviders(options) {
   return detected.filter(Boolean).sort();
 }
 
-export async function scanAgents({excludeSelf = true} = {}) {
-  const [installed, scan] = await Promise.all([installedProviders(), readProcesses()
+export async function scanAgents({excludeSelf = true, env = process.env} = {}) {
+  const [installed, scan] = await Promise.all([installedProviders({env}), readProcesses()
     .then(async rows => {
       const processes = discoverProcesses(rows, excludeSelf ? process.pid : undefined);
       const titles = await processWindowTitles(processes);
       return {processes:withProcessWindowTitles(processes, titles.windows), processScan:'ok', windowTitleStatus:titles.status};
     })
     .catch(() => ({processes: [], processScan: 'unavailable'}))]);
-  return {hostname: hostname(), platform: process.platform, installed, ...scan};
+  const executionCli = (await Promise.all(['antigravity','claude','opencode','workbuddy','deepseek'].map(async provider =>
+    await resolveProviderExecutable(provider,{execution:true,env}) ? provider : null))).filter(Boolean);
+  return {hostname: hostname(), platform: process.platform, installed:[...new Set([...installed,...executionCli])].sort(), executionCli, ...scan};
 }
 
 const configPath = process.env.OFFICE_COLLECTOR_CONFIG || join(homedir(), '.agent-office', 'collector.json');

@@ -24,6 +24,7 @@ import { bundledCollectorPackage } from './collector-package.js';
 import { createCollectorApi } from './collector-api.js';
 import { createSkillMarketplace, skillSources } from './skill-marketplace.js';
 import { createGithubIntegration } from './github-integration.js';
+import { createFeishuIntegration } from './integrations/feishu.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const data = resolve(process.env.OFFICE_DATA_DIR ?? join(root, 'data'));
@@ -73,6 +74,7 @@ const workspace = createWorkspace(store);
 const space = createProjectSpace(store, data);
 const office = createOffice(store, settings, space);
 const github = createGithubIntegration(store);
+const feishu = createFeishuIntegration({store,office,settings,directory:data});
 const skillMarketplace = createSkillMarketplace(store,office,data);
 const discovery = createDiscovery(store);
 let closing = false;
@@ -85,9 +87,14 @@ function scanLocal() {
   }
   return scanPending;
 }
-const [codexExecutable, piExecutable] = await Promise.all(['codex', 'pi'].map(provider => resolveProviderExecutable(provider)));
+const cliRuntimes = ['codex','pi','antigravity','claude','opencode','workbuddy','deepseek'];
+const cliDefaults = {antigravity:'agy',workbuddy:'codebuddy',deepseek:'dsh'};
+const executables = Object.fromEntries(await Promise.all(cliRuntimes.map(async provider => [provider,
+  await resolveProviderExecutable(provider,{execution:true}) || process.env['OFFICE_'+provider.toUpperCase()+'_BIN'] ||
+    cliDefaults[provider] || provider,
+])));
 const scheduler = createScheduler({store, office, space, github, data, configuration: settings.runtime,
-  executable: codexExecutable || process.env.OFFICE_CODEX_BIN || 'codex', piExecutable: piExecutable || process.env.OFFICE_PI_BIN || 'pi',
+  executables,
   piProviderExtension: process.env.OFFICE_PI_PROVIDER_EXTENSION});
 const clients = new Set();
 const mime = {
@@ -107,6 +114,8 @@ const mime = {
   'navigation.js': 'text/javascript; charset=utf-8',
   'discovery-model.js': 'text/javascript; charset=utf-8',
   'collector-guide.js': 'text/javascript; charset=utf-8',
+  'feishu-settings.js': 'text/javascript; charset=utf-8',
+  'integrations-hub.js': 'text/javascript; charset=utf-8',
   'agent-permissions.js': 'text/javascript; charset=utf-8',
   'github-policy.js': 'text/javascript; charset=utf-8',
   'workspace.css': 'text/css; charset=utf-8',
@@ -263,7 +272,7 @@ function workspaceState(user) {
   const workspaceData = workspace.snapshot();
   const configuration = settings.snapshot();
   const base = {...records, ...workspaceData, user, settings:configuration, unread:settings.inbox(false, user).unread};
-  if (user.role === 'admin') return {...base, mcpServers, github:github.read(), ...discovery.snapshot(),
+  if (user.role === 'admin') return {...base, mcpServers, github:github.read(), feishu:feishu.read(), ...discovery.snapshot(),
     collector:{listening:Boolean(collectorServer?.listening), port:collectorPort, protocol:collectorProtocol,
       loopback, defaultAddress:defaultCollectorAddress, packageSpec:collectorPackageSpec,
       install:defaultCollectorInstall,
@@ -423,6 +432,8 @@ const server = createServer(async (req, res) => {
           repository:github.saveRepository, 'remove-repository':github.removeRepository}[githubRoute[1]];
         return json(res, await handler(input, actor));
       }
+      const feishuRoute = path.match(/^\/api\/settings\/integrations\/feishu\/(save|remove|reconnect|retry|toggle-push)$/);
+      if (feishuRoute) return json(res, await feishu[feishuRoute[1] === 'toggle-push' ? 'togglePush' : feishuRoute[1]](input, actor));
       if (Object.hasOwn(saveRoutes, path)) return json(res, await saveRoutes[path](input));
       if (path === '/api/layout/draft' || path === '/api/layout/publish') {
         return json(res, workspace.saveLayout(input, path.endsWith('/publish')));
@@ -524,6 +535,7 @@ server.listen(port, '127.0.0.1', () => {
   backfillWorkstations(store);
   settings.backfillTaskNumbers();
   scheduler.recover();
+  feishu.start();
   dispatchScheduledTasks();
   taskScheduleTimer = setInterval(dispatchScheduledTasks, 2000);
   configureScan(true);
@@ -550,7 +562,7 @@ async function shutdown() {
   for (const client of clients) client.end();
   const serverClosed = new Promise(resolve => server.close(resolve));
   const collectorClosed = collectorServer?.listening && new Promise(resolve => collectorServer.close(resolve));
-  await Promise.all([serverClosed, collectorClosed, scanPending, scheduler.close(), mentionEmails.close()]);
+  await Promise.all([serverClosed, collectorClosed, scanPending, scheduler.close(), mentionEmails.close(), feishu.close()]);
   store.close();
 }
 process.on('SIGINT', shutdown);

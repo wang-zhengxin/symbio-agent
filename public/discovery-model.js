@@ -6,11 +6,14 @@ export function runnerConnected(candidate) {
 
 // Shared by discovery, the selection UI and server-side onboarding validation.
 export function candidateRuntimes(candidate) {
-  return candidate?.machineId === 'local' && candidate.kind === 'installation' && executionRuntimes.includes(candidate.provider)
-    ? ['observed', candidate.provider] : ['observed'];
+  if (candidate?.machineId !== 'local' || !executionRuntimes.includes(candidate.provider)) return ['observed'];
+  const hasCli = ['codex','pi'].includes(candidate.provider) || candidate.executionCli === true;
+  return candidate.kind === 'installation' && hasCli
+    ? ['observed',candidate.provider] : ['observed'];
 }
 
 export function candidateExecutionStatus(candidate) {
+  if (candidate?.kind === 'service') return {label:'旧接口已停用',ready:false,detail:'请改绑已安装的本机客户端。'};
   if (!executionRuntimes.includes(candidate?.provider)) return executionAdapterStatus({runtime:'observed'});
   if (candidate.machineId !== 'local') return {label:'远程执行未接入', ready:false,
     detail:'平台已适配本机执行；此远程客户端目前支持采集与任务查询，尚不支持远程派发。'};
@@ -38,7 +41,7 @@ export function discoveryGroups(candidates = [], machines = []) {
   const groups = new Map();
   for (const candidate of candidates) {
     const machine = byMachine.get(candidate.machineId);
-    if (!machine || machine.status === 'revoked') continue;
+    if (!machine || machine.status === 'revoked' || candidate.kind === 'service') continue;
     const key = candidate.machineId + ':' + candidate.provider;
     if (!groups.has(key)) groups.set(key, {key, machine, provider: candidate.provider, candidate: null, processes: [], legacyReviews: []});
     const group = groups.get(key);
@@ -65,7 +68,7 @@ export function agentRunnerChoices(agent, candidates = [], machines = []) {
     choices.push({value: 'source:' + candidate.id, runtime, provider: candidate.provider,
       candidateId: candidate.id, machine: machine.name, adapter:candidateExecutionStatus(candidate)});
   }
-  for (const runtime of ['codex','pi','demo']) {
+  for (const runtime of [...executionRuntimes,'demo']) {
     if (runtime !== 'demo' && (!agent.id || agent.runnerCandidateId || agent.runtime !== runtime)) continue;
     if (agent.candidateId && agent.runtime !== runtime) continue;
     if (choices.some(row => row.runtime === runtime)) continue;

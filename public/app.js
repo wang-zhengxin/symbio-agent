@@ -1,29 +1,35 @@
 import { settingsGroups, settingsTitles, navigationIcon, taskMatchesView } from './navigation.js';
 import { discoveryGroups, agentRunnerChoices, selectedRunnerChoice, candidateExecutionStatus, runnerConnected, runnerBoundAgents } from './discovery-model.js';
-import { agentPermissionDefinitions, agentAuthorization, executionAdapterStatus, agentCanExecute, fileAuthorizationDescription } from './agent-permissions.js';
+import { agentPermissionDefinitions, agentAuthorization, executionAdapterStatus, agentCanExecute, fileAuthorizationDescription, mcpRuntimes } from './agent-permissions.js';
 import { githubGrants, githubModes, githubOperations, githubScope } from './github-policy.js';
 import { createOverview, officeOverview } from './overview.js';
 import { createWorkspaceView } from './workspace.js';
 import { avatarFields, officeAvatars, resolveAvatar } from './office-avatars.js';
 import { collectorQuickStart, collectorUsageGuide } from './collector-guide.js';
+import { integrationCatalog, renderIntegrationsHub } from './integrations-hub.js';
 import { createOfficeStrolls, officePresence, placeOfficeActors } from './office-presence.js';
 
 const el = id => document.getElementById(id);
 const modalOpeners = new WeakMap();
+let modalStack = [];
 
 function openModal(id) {
   const modal = el(id);
   if (modal.open) return;
   modalOpeners.set(modal, document.activeElement);
+  modalStack = modalStack.filter(item => item !== modal);
+  modalStack.push(modal);
+  modal.querySelector('[data-modal-notice]')?.remove();
   modal.showModal();
   modal.querySelector('.modal-body').scrollTop = 0;
 }
 const providerLabels = {
-  codex: 'Codex', pi: 'Pi', claude: 'Claude Code', gemini: 'Gemini CLI', opencode: 'OpenCode',
+  codex: 'Codex', pi: 'Pi', antigravity: 'Antigravity', claude: 'Claude Code', gemini: 'Gemini CLI', opencode: 'OpenCode',
   aider: 'Aider', cursor: 'Cursor Agent', copilot: 'Copilot CLI', qwen: 'Qwen Code',
-  kiro: 'Kiro CLI', openclaw: 'OpenClaw', workbuddy: 'WorkBuddy', antigravity: 'Antigravity',
+  kiro: 'Kiro CLI', openclaw: 'OpenClaw', workbuddy: 'WorkBuddy',
+  'workbuddy-cloud': 'WorkBuddy（旧云端来源）', deepseek:'DeepSeek',
 };
-const runtimeLabels = {codex: 'Codex', pi: 'Pi', demo: '演示运行器', observed: '仅观察模式'};
+const runtimeLabels = {...providerLabels, demo: '演示运行器', observed: '仅观察模式'};
 const machineLabels = {awaiting: '等待配对', online: '在线', offline: '离线', revoked: '已撤销'};
 const roleLabels = {worker: '执行员工', lead: '项目负责人', hr: '人事', finance: '财务'};
 const labels = {
@@ -48,6 +54,7 @@ const eventLabels = {
 let data, page = 'overview', feed, selectedRun, refreshTimer, refreshPending, saveForm, noticeTimer;
 let refreshAgain = false;
 let settingsPage = 'workspace', inboxData, auditData;
+let integrationState = {selected: '', category: 'all', q: '', feishuTab: 'identities'};
 let signedInUser, usersData, accountMode, reloadingAccount = false;
 let overviewData, overviewDetails, officeZoom = 100, fullscreenMode, fullscreenReturnHash;
 let officeScene, officeModule, figurePreview, officeFlat = false, office3dUnavailable = false, officeLightMode = 0;
@@ -276,6 +283,23 @@ function reloadAccount() {
 }
 
 function errorNotice(error) {
+  // Native dialogs live above every body-level toast, regardless of its z-index.
+  const modal = modalStack.filter(item => item.open).at(-1);
+  if (modal) {
+    let notice = modal.querySelector('[data-modal-notice]');
+    if (!notice) {
+      notice = document.createElement('p');
+      notice.dataset.modalNotice = '';
+      notice.className = 'modal-notice';
+      notice.setAttribute('role', 'alert');
+      notice.tabIndex = -1;
+      modal.querySelector('.modal-body').prepend(notice);
+    }
+    notice.textContent = error.message;
+    notice.focus({preventScroll:true});
+    notice.scrollIntoView({block:'nearest'});
+    return;
+  }
   el('notice').textContent = error.message;
   el('notice').hidden = false;
   clearTimeout(noticeTimer);
@@ -704,11 +728,169 @@ let taskMentionTargets = [];
 let taskComments = [];
 const draftMentions = new Map();
 const commentForm = el('task-comment');
+const commentText = commentForm.elements.text;
+let mentionTrigger = null;
+let mentionMatches = [];
+let mentionActiveIndex = 0;
+let mentionComposing = false;
+let suppressNextLineBreak = false;
 
-function toggleMentionPicker(open, focus = false) {
-  el('task-mention-picker').hidden = !open;
-  el('task-mention-button').setAttribute('aria-expanded', String(open));
-  if (open && focus) el('task-mention-select').focus();
+const formatMentionToken = personName => /[\s@，。！？；：、,.!?;:()\[\]]/u.test(personName)
+  ? `@[${personName}]` : `@${personName}`;
+
+function findActiveMention(textarea) {
+  if (!textarea || textarea.selectionStart !== textarea.selectionEnd) return null;
+  const end = textarea.selectionStart;
+  const before = textarea.value.slice(0, end);
+  const match = before.match(/(?:^|[^A-Za-z0-9._%+-])([@＠])([^\s@＠\n，。！？；：、,.!?;:()（）【】]{0,40})$/u);
+  if (!match) return null;
+  const query = match[2];
+  return {start: end - query.length - 1, end, query};
+}
+
+function filterMentionTargets(query) {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return [...taskMentionTargets];
+  const starts = [];
+  const contains = [];
+  for (const person of taskMentionTargets) {
+    const lowerName = (person.name || '').toLowerCase();
+    const kindText = person.kind === 'agent' ? 'agent 智能体' : '真人 human';
+    if (lowerName.startsWith(needle)) starts.push(person);
+    else if (lowerName.includes(needle) || kindText.includes(needle)) contains.push(person);
+  }
+  return [...starts, ...contains];
+}
+
+function closeMentionSuggest() {
+  const suggest = el('task-mention-suggest');
+  suggest.hidden = true;
+  suggest.replaceChildren();
+  el('task-mention-button').setAttribute('aria-expanded', 'false');
+  commentText.removeAttribute('aria-activedescendant');
+  mentionTrigger = null;
+  mentionMatches = [];
+  mentionActiveIndex = 0;
+}
+
+function updateMentionActiveOption() {
+  const suggest = el('task-mention-suggest');
+  const options = suggest.querySelectorAll('[role="option"]');
+  options.forEach((option, index) => {
+    const selected = index === mentionActiveIndex;
+    option.setAttribute('aria-selected', String(selected));
+    if (selected) {
+      commentText.setAttribute('aria-activedescendant', option.id);
+      option.scrollIntoView({block:'nearest'});
+    }
+  });
+}
+
+function renderMentionSuggest() {
+  const suggest = el('task-mention-suggest');
+  if (!mentionTrigger) {
+    closeMentionSuggest();
+    return;
+  }
+  mentionMatches = filterMentionTargets(mentionTrigger.query);
+  if (mentionActiveIndex >= mentionMatches.length) mentionActiveIndex = 0;
+  const header = `<div class="task-mention-suggest-head"><span>提及成员${mentionTrigger.query ? ` · “${escape(mentionTrigger.query)}”` : ''}</span><span>↑↓ 选择 · Enter 确认</span></div>`;
+  const body = mentionMatches.length ? mentionMatches.map((person, index) => {
+    const picked = draftMentions.has(person.key);
+    const id = 'task-mention-opt-' + index;
+    return `<button type="button" class="task-mention-option" id="${id}" role="option"
+      aria-selected="${index === mentionActiveIndex ? 'true' : 'false'}"
+      data-mention-key="${escape(person.key)}" data-mention-index="${index}">
+      <span class="task-post-avatar" data-kind="${person.kind === 'agent' ? 'agent' : 'human'}" aria-hidden="true">${escape(Array.from(person.name || '·')[0])}</span>
+      <span class="task-mention-option-name">${escape(person.name)}</span>
+      <span class="task-mention-option-meta">
+        ${picked ? '<span class="task-mention-option-picked">已提及</span>' : ''}
+        <span class="task-mention-option-kind">${person.kind === 'agent' ? 'Agent' : '真人'}</span>
+      </span>
+    </button>`;
+  }).join('') : `<div class="task-mention-suggest-empty">${taskMentionTargets.length ? '没有匹配的成员' : '暂无可提及成员'}</div>`;
+  suggest.innerHTML = header + body;
+  suggest.hidden = false;
+  el('task-mention-button').setAttribute('aria-expanded', 'true');
+  if (mentionMatches.length) {
+    commentText.setAttribute('aria-activedescendant', 'task-mention-opt-' + mentionActiveIndex);
+  } else {
+    commentText.removeAttribute('aria-activedescendant');
+  }
+}
+
+function syncMentionSuggest() {
+  if (!el('task-inspection').open) return;
+  const trigger = findActiveMention(commentText);
+  if (!trigger) {
+    if (!el('task-mention-suggest').hidden) closeMentionSuggest();
+    return;
+  }
+  const queryChanged = !mentionTrigger || mentionTrigger.query !== trigger.query || mentionTrigger.start !== trigger.start;
+  mentionTrigger = trigger;
+  if (queryChanged) mentionActiveIndex = 0;
+  renderMentionSuggest();
+}
+
+function insertMention(person) {
+  if (!person) return;
+  if (!draftMentions.has(person.key) && draftMentions.size >= 8) {
+    commentForm.querySelector('.error').textContent = '每条评论最多 @ 8 名成员';
+    closeMentionSuggest();
+    commentText.focus();
+    return;
+  }
+  const value = commentText.value;
+  const trigger = mentionTrigger ?? findActiveMention(commentText);
+  const start = trigger ? trigger.start : (commentText.selectionStart ?? value.length);
+  const end = trigger ? trigger.end : (commentText.selectionEnd ?? value.length);
+  const token = formatMentionToken(person.name);
+  const after = value.slice(end);
+  const suffix = /^\s/.test(after) ? '' : ' ';
+  const inserted = token + suffix;
+  commentText.value = value.slice(0, start) + inserted + after;
+  const caret = start + inserted.length;
+  commentText.focus();
+  commentText.setSelectionRange(caret, caret);
+  draftMentions.set(person.key, person);
+  commentForm.querySelector('.error').textContent = '';
+  showDraftMentions();
+  closeMentionSuggest();
+}
+
+function removeMentionToken(personName) {
+  if (!personName) return;
+  const token = formatMentionToken(personName);
+  const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const pattern = new RegExp(escaped + '[ \\t]?', 'g');
+  if (pattern.test(commentText.value)) {
+    commentText.value = commentText.value.replace(pattern, '');
+  }
+}
+
+function openMentionFromButton() {
+  if (!el('task-mention-suggest').hidden) {
+    closeMentionSuggest();
+    commentText.focus();
+    return;
+  }
+  commentText.focus();
+  const existing = findActiveMention(commentText);
+  if (existing) {
+    mentionTrigger = existing;
+    mentionActiveIndex = 0;
+    renderMentionSuggest();
+    return;
+  }
+  const value = commentText.value;
+  const start = commentText.selectionStart ?? value.length;
+  const end = commentText.selectionEnd ?? value.length;
+  const needsSpace = start > 0 && /[A-Za-z0-9._%+-]$/.test(value.slice(0, start));
+  const prefix = needsSpace ? ' @' : '@';
+  commentText.value = value.slice(0, start) + prefix + value.slice(end);
+  const caret = start + prefix.length;
+  commentText.setSelectionRange(caret, caret);
+  syncMentionSuggest();
 }
 
 function showDraftMentions() {
@@ -740,7 +922,7 @@ function clearTaskComposer() {
   commentForm.querySelector('.error').textContent = '';
   draftMentions.clear();
   setReplyTarget();
-  toggleMentionPicker(false);
+  closeMentionSuggest();
 }
 
 function discussionHtml(comments, runs) {
@@ -914,13 +1096,7 @@ function showTaskDetail(id, {task, cursor, parent, subtasks, comments, runs, del
   lastTaskDetailCursor = cursor;
   taskComments = comments;
   taskMentionTargets = mentionTargets;
-  const mentionSelect = el('task-mention-select');
-  const mentionOptions = '<option value="">选择成员…</option>' + mentionTargets.map(person =>
-    `<option value="${escape(person.key)}">${escape(person.name)} · ${person.kind === 'agent' ? 'Agent' : '真人'}</option>`).join('');
-  if (mentionSelect.dataset.options !== mentionOptions) {
-    mentionSelect.dataset.options = mentionOptions;
-    mentionSelect.innerHTML = mentionOptions;
-  }
+  if (!el('task-mention-suggest').hidden) renderMentionSuggest();
   el('task-inspection-title').textContent = '任务详情 / ' + taskKey(task);
   renderTaskRegion('task-body', taskDetailOverview(task, parent, subtasks, delivery));
   renderTaskRegion('task-detail-rail', taskDetailRail(task, parent, runs));
@@ -942,8 +1118,6 @@ async function viewTask(id, commentId) {
   lastTaskDetailCursor = 0;
   taskComments = [];
   taskMentionTargets = [];
-  el('task-mention-select').dataset.options = '';
-  el('task-mention-select').innerHTML = '';
   el('task-inspection-title').textContent = '任务详情';
   el('task-body').innerHTML = empty('正在加载任务…');
   el('task-detail-rail').replaceChildren();
@@ -1164,21 +1338,20 @@ function cataloguePanel(kind) {
 function githubSettings() {
   const integration = data.github;
   if (!integration) return settingsPanel('GitHub', empty('工作台尚未加载 GitHub 集成。'));
-  if (!integration.account) return settingsPanel('GitHub',
-    '<p class="description">连接工作台服务账号的 GitHub CLI 登录，再选择智能体可以使用的仓库。</p>',
-    btn('github-connect', '连接本机 gh', '', true));
+  if (!integration.account) return settingsPanel('连接状态',
+    empty('尚未连接本机 GitHub CLI。点击上方「连接本机 gh」复用当前系统登录，再按仓库授予智能体访问范围。'));
 
   const repositories = integration.repositories;
-  const account = settingsPanel('GitHub', rows([
+  const account = settingsPanel('连接信息', rows([
     ['连接状态', '已连接 · 本机 GitHub CLI'], ['授权账号', '@' + integration.account.login],
     ['上次验证', localDateTime(integration.verifiedAt)],
-  ]), actions(btn('github-connect', '验证连接'), btn('github-disconnect', '断开连接')));
+  ]));
   const allowed = repositories.length ? `<div class="table"><table>
     <thead><tr><th>仓库</th><th>GitHub 访问</th><th>工作区允许的操作</th><th>操作</th></tr></thead>
     <tbody>${repositories.map(repo => `<tr><td><a class="space-link" href="https://github.com/${escape(repo.fullName)}" target="_blank" rel="noopener noreferrer">${escape(repo.fullName)}</a></td>
     <td>${repo.private ? '私有' : '公开'} · ${repo.disabled ? '已禁用' : repo.archived ? '已归档' : repo.canPush ? '可推送' : '可读取'}</td>
     <td>${escape(repo.operations.map(operation => githubOperations[operation]).join('、') || '暂停访问')}</td>
-    <td>${actions(btn('github-repository', '编辑范围', repo.id), btn('github-repository-remove', '移除授权', repo.id))}</td></tr>`).join('')}</tbody></table></div>`
+    <td>${actions(btn('github-repository', '编辑范围', repo.id), dangerBtn('github-repository-remove', '移除授权', repo.id))}</td></tr>`).join('')}</tbody></table></div>`
     : empty('添加仓库后，受调度的智能体会继承其授权范围。');
   return account + settingsPanel('授权仓库', allowed,
     actions(btn('settings-section', '查看操作记录', 'audit'), btn('github-repository', '添加仓库', '', true)));
@@ -1254,7 +1427,9 @@ function settingsBody(section = settingsPage) {
         ? `<div class="resource-grid">${data.skills.map(skill => namedCard('skill', skill)).join('')}</div>`
         : empty('暂无技能。可从技能目录下载，或上传 SKILL.md。'),
         `<span class="badge">${data.skills.length} 项技能 · 悬停查看完整内容</span>`);
-    case 'integrations': return githubSettings();
+    case 'integrations': return renderIntegrationsHub(data, integrationState, {
+      escape, settingsPanel, btn, dangerBtn, actions, empty, renderGithub: githubSettings,
+    });
     case 'mcp':
       return settingsPanel('MCP 服务', data.mcpServers.length
           ? `<div class="resource-grid">${data.mcpServers.map(server => `<div class="resource-card-slot"><article class="card resource-card" tabindex="0">
@@ -1327,6 +1502,7 @@ function managementEventName(event) {
     'github.connected': '连接 GitHub', 'github.verified': '验证 GitHub 登录', 'github.disconnected': '断开 GitHub',
     'github.repository_saved': '保存 GitHub 仓库授权', 'github.repository_removed': '移除 GitHub 仓库授权',
     'github.operation': event.payload.operation || 'GitHub 操作',
+    'feishu.saved': '保存飞书身份', 'feishu.deleted': '移除飞书身份', 'feishu.command': '飞书任务指令', 'feishu.push_toggled': '切换飞书主动推送',
     'machine.paired': '创建机器配对', 'machine.revoked': '撤销机器配对',
     'candidate.reviewed': '提交入职档案', 'candidate.approved': '确认入职',
     'candidate.dismissed': '忽略候选', 'budget.updated': '更新预算',
@@ -1402,7 +1578,7 @@ const renderers = {overview: overviewScreen, tasks: () => fullTaskBoard ? tasks(
 
 function route() {
   if (!signedInUser) return;
-  const [requested, child] = location.hash.slice(1).split('/');
+  const [requested, child, sub] = location.hash.slice(1).split('/');
   const legacyRoute = requested === 'people' ? 'settings/people' : requested === 'settings'
     ? ({organization:'teams',capabilities:'skills',runtime:'runtime'})[child] : null;
   if (legacyRoute) { location.replace('#' + legacyRoute); return; }
@@ -1412,8 +1588,13 @@ function route() {
   closeBoardMenu();
   workspaceView.closeMobile();
   if (page !== 'overview' && fullscreenMode) endOverviewFullscreen();
-  if (page === 'settings') settingsPage = isMember() ? (memberSettings.has(child) ? child : 'account')
-    : Object.hasOwn(settingsTitles, child) ? child : 'workspace';
+  if (page === 'settings') {
+    settingsPage = isMember() ? (memberSettings.has(child) ? child : 'account')
+      : Object.hasOwn(settingsTitles, child) ? child : 'workspace';
+    if (settingsPage === 'integrations') {
+      integrationState.selected = integrationCatalog.some(item => item.id === sub) ? sub : '';
+    }
+  }
   if (page === 'layout') workspaceView.selectLayoutTab(child);
   render();
   if (data) {
@@ -1446,6 +1627,7 @@ function render() {
   const focus = document.activeElement;
   const key = el('main').contains(focus) ? focus.dataset : {};
   const quickSearchFocus = focus?.id === 'task-quick-search';
+  const integrationSearchFocus = focus?.id === 'integration-search';
   const filterFocus = focus?.form?.id === 'task-filters' ? focus.name : '';
   const selection = focus?.type === 'search' ? [focus.selectionStart, focus.selectionEnd] : null;
   const boardLeft = el('main').querySelector('.board')?.scrollLeft;
@@ -1485,6 +1667,9 @@ function render() {
   if (quickSearchFocus) {
     el('task-quick-search')?.focus({preventScroll:true});
     if(selection)el('task-quick-search')?.setSelectionRange(...selection);
+  } else if (integrationSearchFocus) {
+    el('integration-search')?.focus({preventScroll:true});
+    if(selection)el('integration-search')?.setSelectionRange(...selection);
   } else if (filterFocus) {
     const filter = el('task-filters')?.elements[filterFocus];
     filter?.focus({preventScroll: true});
@@ -1704,6 +1889,30 @@ function edit(title, html, handler, submit = '保存') {
 
 const githubEndpoint = 'settings/integrations/github/';
 
+function editFeishu(id,agentId) {
+  const bot=data.feishu?.bots.find(row=>row.id===id);
+  const selectedAgent=bot?.agentId||agentId||data.agents[0]?.id;
+  edit(bot?'编辑飞书身份':'绑定飞书机器人',
+    input('身份名称','name',bot?.name||find('agents',selectedAgent)?.name||'',{required:true})+
+    select('绑定 Agent','agentId',data.agents.map(agent=>[agent.id,agent.name]),selectedAgent)+
+    input('飞书应用 App ID','appId',bot?.appId||'',{required:true})+
+    `<label>App Secret<input name="appSecret" type="password" autocomplete="new-password" maxlength="512" ${bot?.hasSecret?'':'required'} placeholder="${bot?.hasSecret?'已加密保存，留空保留原值':'填写飞书应用密钥'}"></label>`+
+    select('默认项目 / 可操作任务范围','projectId',[['','该 Agent 的所有项目'],...data.projects.map(project=>[project.id,project.name])],bot?.projectId||'')+
+    area('允许的飞书用户 Open ID（每行一个）','allowedOpenIds',bot?.allowedOpenIds.join('\n')||'')+
+    area('允许的群 ID（每行一个；留空仅私聊）','allowedChatIds',bot?.allowedChatIds.join('\n')||'')+
+    '<p class="description">用户 ID 以 ou_ 开头，群 ID 以 oc_ 开头。可先启用连接并发消息，在集成页“最近收信”中获取 ID，再加入允许名单。名单中的用户使用绑定创建者的管理员授权操作此 Agent 的任务。</p>'+
+    select('连接','enabled',[['false','停用'],['true','启用长连接']],String(bot?.enabled??false))+
+    select('收到文字需求时','autoRun',[['false','仅创建待办，之后确认执行'],['true','创建任务并自动执行']],String(bot?.autoRun??false))+
+    select('主动推送工作台对话 / 会议','pushConversations',[['false','关闭（仅被动回复飞书指令）'],['true','开启（该 Agent 发言后主动推送到飞书）']],String(bot?.pushConversations??false))+
+    select('主动推送工作台任务动态','pushTasks',[['false','关闭（仅回传飞书发起的任务）'],['true','开启（工作台新建任务的完成/评论也主动推送）']],String(bot?.pushTasks??false))+
+    input('主动推送目标（群 ID oc_… 或用户 Open ID ou_…；留空自动取首个允许群/用户）','pushTargetId',bot?.pushTargetId||''),
+    form=>api('settings/integrations/feishu/save',{...Object.fromEntries(form),id:bot?.id,version:bot?.version,
+      enabled:form.get('enabled')==='true',autoRun:form.get('autoRun')==='true',
+      pushConversations:form.get('pushConversations')==='true',pushTasks:form.get('pushTasks')==='true',
+      pushTargetId:(form.get('pushTargetId')||'').trim(),
+      allowedOpenIds:form.get('allowedOpenIds').split(/[\s,，]+/).filter(Boolean),allowedChatIds:form.get('allowedChatIds').split(/[\s,，]+/).filter(Boolean)}));
+}
+
 function editGithubRepository(id) {
   const {repositories, version} = data.github;
   const repo = repositories.find(row => row.id === id);
@@ -1887,6 +2096,8 @@ async function showSpaceDelivery(projectId, deliveryId) {
   const space = await api(spaceRoot(projectId));
   const delivery = space.deliveries.find(item => item.id === deliveryId);
   if (!delivery) throw new Error('交付不存在');
+  const {task, subtasks} = await api('tasks/' + delivery.taskId);
+  const unfinished = subtasks.filter(child => !['done', 'cancelled'].includes(child.status));
   const current = new Map(space.files.map(file => [file.path.normalize('NFC').toLowerCase(), file]));
   const reviewedHeads = [];
   const files = delivery.files.map((file, index) => {
@@ -1900,13 +2111,18 @@ async function showSpaceDelivery(projectId, deliveryId) {
   }).join('');
   activeSpaceReview = {projectId, deliveryId, taskId:delivery.taskId, reviewedHeads};
   const open = ['pending', 'conflict'].includes(delivery.status);
+  const prerequisites = open && unfinished.length ? `<section class="space-review-prerequisites" aria-label="验收前置条件">
+    <strong>还有 ${unfinished.length} 个子任务未完成验收</strong>
+    <p>请先处理以下子任务，再验收并发布主任务交付。</p>
+    <ul>${unfinished.map(child => `<li>${btn('task-view', taskKey(child) + ' · ' + child.title, child.id)}${badge(child.status, workflowName(child.status))}</li>`).join('')}</ul>
+    ${btn('space-delivery', '刷新验收状态', projectId + ':' + deliveryId)}</section>` : '';
   const controls = open ? actions(btn('space-return', '退回重跑', deliveryId),
     delivery.status === 'conflict' ? btn('space-resolve', '确认以此交付发布新版本', deliveryId, true)
       : btn('space-approve', '验收并发布', deliveryId, true)) : '';
-  showPanel('项目交付 · ' + (find('tasks', delivery.taskId)?.title ?? space.project.name),
+  showPanel('项目交付 · ' + task.title,
     `${actions(btn('space-tab', '返回待发布', projectId + ':pending'), badge(delivery.status === 'conflict' ? 'blocked' : 'review', deliveryStates[delivery.status]))}
     ${open && reviewedHeads.length ? '<p class="description">共享文件已有更新。对比基线、当前版本和交付后，可退回重跑，或确认将交付发布为新版本。</p>' : ''}
-    <div class="table"><table><thead><tr><th>文件</th><th>开工基线</th><th>当前版本</th><th>变更</th><th>操作</th></tr></thead>
+    ${prerequisites}<div class="table"><table><thead><tr><th>文件</th><th>开工基线</th><th>当前版本</th><th>变更</th><th>操作</th></tr></thead>
     <tbody>${files}</tbody></table></div>${controls}`);
 }
 
@@ -1949,7 +2165,7 @@ async function uploadSpaceFile(projectId) {
     }, '上传');
 }
 
-const runtimeOptions = [['codex', '本机 Codex（新会话）'], ['pi', '本机 Pi（新会话）'], ['demo', '演示运行器']];
+const runtimeOptions = [...mcpRuntimes,'demo'].map(runtime => [runtime,runtimeLabels[runtime]]);
 
 function agentFields(agent, runtimes, required = false, runnerChoices) {
   return input('姓名', 'name', agent.name, {required: true}) +
@@ -1964,11 +2180,11 @@ function agentFields(agent, runtimes, required = false, runnerChoices) {
       selectedRunnerChoice(agent, runnerChoices))
       + '<input type="hidden" name="runtime" value="' + escape(agent.runtime ?? 'codex') + '"><p id="runner-capability" class="description" role="status"></p>'
       : select('运行方式', 'runtime', runtimes, agent.runtime)) +
-    (runtimes.some(([runtime]) => ['codex', 'pi'].includes(runtime)) && data.mcpServers?.length
+    (runtimes.some(([runtime]) => mcpRuntimes.includes(runtime)) && data.mcpServers?.length
       ? select('MCP 服务（多选）', 'mcpServerIds', data.mcpServers.map(server =>
         [server.id, server.name + (server.enabled ? '' : '（已停用）')]), agentAuthorization(agent).mcpServerIds, {multiple:true})
       : '') +
-    (runtimes.some(([runtime]) => runtime !== 'observed') ? input('模型（可选，留空沿用本机配置）', 'model', agent.model) : '') +
+    (runtimes.some(([runtime]) => runtime !== 'observed') ? input('模型（可选，留空使用运行器默认值）', 'model', agent.model) : '') +
     select('文件授权', 'sandbox', [['read-only', '只读'], ['workspace-write', '允许任务工作目录写入']], agentAuthorization(agent).sandbox) +
     '<p id="file-authorization-status" class="description" role="status"></p>';
 }
@@ -1982,13 +2198,13 @@ function updateFilePermission(runnerChoices, agent) {
       runtime.value = selected.runtime;
       el('runner-capability').textContent = selected.runtime === 'observed'
         ? (selected.adapter ?? executionAdapterStatus(selected)).detail + ' 可在下方保存文件授权，未适配的能力暂不生效。'
-        : selected.runtime === 'demo' ? '演示运行器不调用真实模型。' : '执行适配器已接入；是否允许执行由管理员授权决定，使用本机登录配置启动新会话。';
+        : executionAdapterStatus(selected).detail;
     }
     if (sandbox) el('file-authorization-status').textContent = fileAuthorizationDescription({...agent,
       runtime:runtime.value, role:role.value, authorization:{...agentAuthorization(agent), sandbox:sandbox.value}});
     if (model) { model.disabled = runtime.value === 'observed'; model.closest('label').hidden = model.disabled; }
     if (mcpField) {
-      mcpField.disabled = !['codex','pi'].includes(runtime.value);
+      mcpField.disabled = !mcpRuntimes.includes(runtime.value);
       mcpField.hidden = mcpField.disabled;
     }
   };
@@ -2042,7 +2258,7 @@ function editAgentPermissions(id) {
       <span class="description">${escape(toolNote(definition))}</span></label>`).join('')}</fieldset>` +
     select('MCP 服务授权（多选）', 'mcpServerIds', (data.mcpServers ?? []).map(server =>
       [server.id, server.name + (server.enabled ? '' : '（服务已停用）')]), authorization.mcpServerIds, {multiple:true}) +
-    `<p class="description">${['codex','pi'].includes(agent.runtime) ? 'MCP 已接入，所选服务将在授权执行的新任务中提供。' : 'MCP 尚未适配：授权选择会保存，当前不会提供服务。'} MCP 的外部访问范围由服务自身控制。</p>` +
+    `<p class="description">${mcpRuntimes.includes(agent.runtime) ? 'MCP 已接入，所选服务将在授权执行的新任务中提供。' : 'MCP 尚未适配：授权选择会保存，当前不会提供服务。'} MCP 的外部访问范围由服务自身控制。</p>` +
     '<fieldset class="agent-permission-options"><legend>GitHub 授权</legend>' +
     select('访问方式', 'githubMode', Object.entries(githubModes), scope.mode) +
     '<div id="github-custom-scope" class="github-custom-scope">' +
@@ -2419,18 +2635,21 @@ async function action(type, id, anchor) {
     case 'task-child-add': editTask('', '', {parentId:id}); break;
     case 'task-jump-comment': jumpToComment(id); break;
     case 'task-compose':
-      commentForm.elements.text.focus();
+      commentText.focus();
       break;
     case 'task-reply':
       setReplyTarget(taskComments.find(comment => comment.id === id));
-      commentForm.elements.text.focus();
+      commentText.focus();
       break;
-    case 'task-remove-mention':
+    case 'task-remove-mention': {
+      const removed = draftMentions.get(id);
       draftMentions.delete(id);
       if (replyMentionKey === id) replyMentionKey = undefined;
+      if (removed) removeMentionToken(removed.name);
       showDraftMentions();
-      commentForm.elements.text.focus();
+      commentText.focus();
       break;
+    }
     case 'task-run-view':
       await action('run-view', id);
       break;
@@ -2498,6 +2717,39 @@ async function action(type, id, anchor) {
       if(hiddenTaskColumns.has(id))hiddenTaskColumns.delete(id);else hiddenTaskColumns.add(id);
       render();break;
     case 'agent-edit': editAgent(id); break;
+    case 'agent-feishu': editFeishu(data.feishu?.bots.find(bot=>bot.agentId===id)?.id,id); break;
+    case 'integration-open':
+      navigate('settings', 'integrations/' + id);
+      break;
+    case 'integration-back':
+      navigate('settings', 'integrations');
+      break;
+    case 'integration-category':
+      integrationState.category = id || 'all';
+      render();
+      break;
+    case 'integration-feishu-tab':
+      integrationState.feishuTab = id || 'identities';
+      render();
+      break;
+    case 'feishu-edit': editFeishu(id); break;
+    case 'feishu-toggle-push': {
+      const [botId, field] = id.split(':');
+      const bot = data.feishu?.bots.find(row => row.id === botId);
+      if (!bot) break;
+      const patch = field === 'tasks'
+        ? {id: bot.id, pushTasks: !bot.pushTasks}
+        : {id: bot.id, pushConversations: !bot.pushConversations};
+      await api('settings/integrations/feishu/toggle-push', patch);
+      break;
+    }
+    case 'feishu-reconnect': await api('settings/integrations/feishu/reconnect',{id}); break;
+    case 'feishu-retry': await api('settings/integrations/feishu/retry',{id}); break;
+    case 'feishu-remove': {
+      const bot=data.feishu?.bots.find(row=>row.id===id);if(!bot)break;
+      edit('移除飞书身份',`<p>移除 ${escape(bot.name)} 的机器人绑定并停止消息收发，已有员工、任务和历史记录保留。</p>`,
+        ()=>api('settings/integrations/feishu/remove',{id,version:bot.version}),'移除');break;
+    }
     case 'agent-permissions': editAgentPermissions(id); break;
     case 'scan-local': await api('discovery/scan', {}); break;
     case 'machine-pair': pairMachine(); break;
@@ -2554,14 +2806,30 @@ async function action(type, id, anchor) {
     case 'space-approve':
     case 'space-resolve': {
       const review = activeSpaceReview;
-      if (review?.deliveryId !== id) break;
+      if (review?.deliveryId !== id) throw new Error('交付信息已变化，请重新打开交付后重试');
+      if (review.submitting) break;
+      review.submitting = true;
+      const buttons = [...el('overview-dialog-body').querySelectorAll('button[data-action^="space-"]')];
+      const text = anchor.textContent;
+      buttons.forEach(button => { button.disabled = true; });
+      anchor.textContent = type === 'space-return' ? '正在退回…' : '正在验收并发布…';
+      anchor.setAttribute('aria-busy', 'true');
+      el('overview-dialog').querySelector('[data-modal-notice]')?.remove();
       const payload = {status:type === 'space-return' ? 'todo' : 'done', deliveryId:id};
       if (type === 'space-resolve') payload.reviewedHeads = review.reviewedHeads;
       try {
         await api('tasks/' + review.taskId + '/status', payload);
       } catch (error) {
-        if (error.status === 409) await showSpaceDelivery(review.projectId, id);
+        if (error.status === 409 && el('overview-dialog').open && activeSpaceReview === review) {
+          // Keep the original rejection visible even if refreshing the delivery fails.
+          await showSpaceDelivery(review.projectId, id).catch(() => {});
+        }
         throw error;
+      } finally {
+        review.submitting = false;
+        buttons.forEach(button => { button.disabled = false; });
+        anchor.textContent = text;
+        anchor.removeAttribute('aria-busy');
       }
       await showProjectSpace(review.projectId, type === 'space-return' ? 'pending' : 'published');
       break;
@@ -2631,6 +2899,7 @@ el('overview-dialog').addEventListener('close', () => {
 document.addEventListener('close', event => {
   const modal = event.target;
   if (!(modal instanceof HTMLDialogElement) || modal.open) return;
+  modalStack = modalStack.filter(item => item !== modal);
   const opener = modalOpeners.get(modal);
   modalOpeners.delete(modal);
   // The discrete exit transition can keep the previously focused input in the top layer.
@@ -2691,6 +2960,9 @@ document.addEventListener('wheel', event => {
 }, {passive:true});
 document.addEventListener('pointerdown', event => {
   if (!event.target.closest('.task-board-menu, [aria-controls="task-board-menu"]')) closeBoardMenu();
+  if (!el('task-mention-suggest').hidden && !event.target.closest('#task-mention-suggest, #task-mention-button, #task-comment-text')) {
+    closeMentionSuggest();
+  }
 });
 el('task-board-menu').addEventListener('pointerover', event => {
   if (event.pointerType === 'touch') return;
@@ -2734,14 +3006,23 @@ document.addEventListener('click', async event => {
         el('overview-dialog').close();
       }
       await action(type, button.dataset.id, button);
-      scheduleRefresh();
+      if (!['task-compose', 'task-reply', 'task-remove-mention', 'task-jump-comment'].includes(type)) {
+        scheduleRefresh();
+      }
     } catch (error) {
       errorNotice(error);
     }
   }
 });
 el('task-inspection').addEventListener('close', () => {
+  closeMentionSuggest();
   if (!el('task-inspection').open) selectedTask = undefined;
+});
+el('task-inspection').addEventListener('cancel', event => {
+  if (!el('task-mention-suggest').hidden) {
+    event.preventDefault();
+    closeMentionSuggest();
+  }
 });
 el('dialog').addEventListener('close', () => {
   if (el('dialog').open) return;
@@ -2753,25 +3034,79 @@ el('task-properties-toggle').addEventListener('click', event => {
 });
 el('task-reply-clear').addEventListener('click', () => {
   setReplyTarget();
-  commentForm.elements.text.focus();
+  commentText.focus();
 });
-el('task-mention-button').addEventListener('click', () => toggleMentionPicker(el('task-mention-picker').hidden, true));
-commentForm.elements.text.addEventListener('input', event => {
-  if (/(^|\s)@$/.test(event.target.value)) toggleMentionPicker(true);
-});
-el('task-mention-select').addEventListener('change', event => {
-  const person = taskMentionTargets.find(target => target.key === event.target.value);
-  if (!person) return;
-  if (!draftMentions.has(person.key) && draftMentions.size >= 8) {
-    commentForm.querySelector('.error').textContent = '每条评论最多 @ 8 名成员';
-    return;
+el('task-mention-button').addEventListener('mousedown', event => event.preventDefault());
+el('task-mention-button').addEventListener('click', openMentionFromButton);
+el('task-mention-suggest').addEventListener('mousedown', event => event.preventDefault());
+el('task-mention-suggest').addEventListener('pointermove', event => {
+  const option = event.target.closest('[data-mention-index]');
+  if (!option) return;
+  const index = Number(option.dataset.mentionIndex);
+  if (Number.isInteger(index) && index !== mentionActiveIndex) {
+    mentionActiveIndex = index;
+    updateMentionActiveOption();
   }
-  draftMentions.set(person.key, person);
-  showDraftMentions();
-  commentForm.elements.text.value = commentForm.elements.text.value.replace(/(^|\s)@$/, '$1');
-  event.target.value = '';
-  toggleMentionPicker(false);
-  commentForm.elements.text.focus();
+});
+el('task-mention-suggest').addEventListener('click', event => {
+  const option = event.target.closest('[data-mention-key]');
+  if (!option) return;
+  const person = taskMentionTargets.find(target => target.key === option.dataset.mentionKey);
+  if (person) insertMention(person);
+});
+commentText.addEventListener('compositionstart', () => { mentionComposing = true; });
+commentText.addEventListener('compositionend', () => {
+  mentionComposing = false;
+  syncMentionSuggest();
+});
+commentText.addEventListener('input', () => {
+  if (!mentionComposing) syncMentionSuggest();
+});
+commentText.addEventListener('click', syncMentionSuggest);
+commentText.addEventListener('keyup', event => {
+  if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) syncMentionSuggest();
+});
+commentText.addEventListener('beforeinput', event => {
+  if (suppressNextLineBreak && event.inputType === 'insertLineBreak') {
+    event.preventDefault();
+    suppressNextLineBreak = false;
+  }
+});
+commentText.addEventListener('keydown', event => {
+  const suggestOpen = !el('task-mention-suggest').hidden;
+  if (suggestOpen) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      closeMentionSuggest();
+      return;
+    }
+    if (event.key === 'ArrowDown' && mentionMatches.length) {
+      event.preventDefault();
+      mentionActiveIndex = (mentionActiveIndex + 1) % mentionMatches.length;
+      updateMentionActiveOption();
+      return;
+    }
+    if (event.key === 'ArrowUp' && mentionMatches.length) {
+      event.preventDefault();
+      mentionActiveIndex = (mentionActiveIndex - 1 + mentionMatches.length) % mentionMatches.length;
+      updateMentionActiveOption();
+      return;
+    }
+    if ((event.key === 'Enter' || event.key === 'Tab') && !event.isComposing && !mentionComposing && event.keyCode !== 229 && mentionMatches.length) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.key === 'Enter') {
+        suppressNextLineBreak = true;
+        setTimeout(() => { suppressNextLineBreak = false; }, 0);
+      }
+      insertMention(mentionMatches[mentionActiveIndex]);
+      return;
+    }
+  } else if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && !event.isComposing && !mentionComposing) {
+    event.preventDefault();
+    commentForm.requestSubmit();
+  }
 });
 commentForm.addEventListener('submit', async event => {
   event.preventDefault();
@@ -3017,8 +3352,11 @@ startWorkspace().catch(error => {
 
 
 document.addEventListener('input', event => {
-  if(event.target.id!=='task-quick-search')return;
-  taskFilters.q=event.target.value;taskFilterDraft.q=event.target.value;render();
+  if(event.target.id==='task-quick-search'){
+    taskFilters.q=event.target.value;taskFilterDraft.q=event.target.value;render();
+  }else if(event.target.id==='integration-search'){
+    integrationState.q=event.target.value;render();
+  }
 });
 document.addEventListener('change', event => {
   const field=event.target;

@@ -36,7 +36,7 @@ export function createTaskDiscussion(store, settings, enqueueReply) {
     const legacyOperator = operator();
     lookup.set('operator:local', local ? accountPerson(local) : legacyOperator);
     const keys = ids(input.mentions ?? [], '@ 对象', 8);
-    const named = isResponse ? [] : text.matchAll(/@(?:\[([^\]\n]+)\]|([^\s@，。！？；：、,.!?;:()]+))/gu);
+    const named = isResponse || input.parseMentions === false ? [] : text.matchAll(/@(?:\[([^\]\n]+)\]|([^\s@，。！？；：、,.!?;:()]+))/gu);
     for (const match of named) {
       if (keys.length >= 8) break;
       const name = match[1] ?? match[2];

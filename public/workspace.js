@@ -339,7 +339,7 @@ export function createWorkspaceView(ui) {
         <p class="symbio-muted">适配：${escape(executionAdapterStatus(agent).label)} · 授权：${agentAuthorization(agent).execution ? agentCanExecute(agent) ? '已允许执行' : '已授权，待适配' : '未允许执行'}</p><p class="symbio-agent-activity">${escape(task ? find('tasks', task.taskId)?.title || task.activity : review?.title || agent.scope || '暂无执行任务')}</p>
         <div class="symbio-agent-stats"><div><strong>${runs.length ? percent(runs.filter(r => r.status === 'completed').length, runs.length) + '%' : '—'}</strong><small>成功率</small></div>
           <div><strong>${number(agentUsage)}</strong><small>今日 Token</small></div><div><strong>${current.filter(run => run.status !== 'queued').length} 项</strong><small>执行中任务</small></div></div>
-        <footer>${link('agent-edit', '编辑配置', agent.id)}${link('agent-permissions', '权限设置', agent.id)}${review ? link('task-view', '处理验收', review.id) :
+        <footer>${link('agent-edit', '编辑配置', agent.id)}${link('agent-permissions', '权限设置', agent.id)}${snapshot.feishu ? link('agent-feishu', snapshot.feishu.bots.some(bot=>bot.agentId===agent.id)?'飞书身份':'绑定飞书',agent.id) : ''}${review ? link('task-view', '处理验收', review.id) :
           agentCanExecute(agent) ? link('ws-agent-pause', agent.paused ? '▷ 恢复派发' : 'Ⅱ 暂停', agent.id) : agent.runtime === 'observed' ? link('goto-discovery', '查看来源') : ''}</footer></article>`;
     });
     return intro('5:17', '智能体', '配置 Agent 的人格、模型、Skills 与权限，查看执行状态和交接记录。',

@@ -2,7 +2,7 @@
 
 ## 1. 部署拓扑与准备
 
-工作台采用单机部署。一个 Node.js 进程同时提供 Apogee 首页、工作台、HTTP API、SSE 实时事件和可选的采集入口。Codex 和 Pi 由工作台在同一台机器启动，业务数据与共享文件存放在本地磁盘。
+工作台采用单机部署。一个 Node.js 进程同时提供 Apogee 首页、工作台、HTTP API、SSE 实时事件和可选的采集入口。Codex、Pi、Antigravity、Claude Code、OpenCode、WorkBuddy 和 DeepSeek 客户端由工作台在同一台机器启动，业务数据与共享文件存放在本地磁盘。
 
 | 入口 | 默认地址 | 用途 |
 | --- | --- | --- |
@@ -50,6 +50,10 @@ OFFICE_SMTP_PASS="填入 SMTP 授权码"
 | `OFFICE_CONCURRENCY` | 可填 1–16，覆盖「AI 团队 → 运行时」中的并发设置。省略时由工作台管理。 |
 | `OFFICE_CODEX_BIN`、`OFFICE_PI_BIN` | 默认按 `PATH` 查找 `codex`、`pi`。后台运行时可指定绝对路径。 |
 | `OFFICE_PI_PROVIDER_EXTENSION` | Pi 登录依赖已安装的模型提供商扩展时，设置为该扩展入口的绝对路径。扩展在服务账号下执行。 |
+| `OFFICE_ANTIGRAVITY_BIN` | 原生 `agy` CLI 路径；编辑器启动器不作为执行 CLI。 |
+| `OFFICE_ANTIGRAVITY_PROXY` | 可选，Antigravity 子进程使用的 HTTP/HTTPS/SOCKS5 代理地址。详见 [接入指南](ANTIGRAVITY_RUNTIME.md)。 |
+| `OFFICE_CLAUDE_BIN`、`OFFICE_OPENCODE_BIN` | 可选，指定 Claude Code 或 OpenCode 可执行文件的绝对路径。 |
+| `OFFICE_WORKBUDDY_BIN`、`OFFICE_DEEPSEEK_BIN` | 可选，指定本机 CodeBuddy CLI 或 DeepSeek Harness 路径。DeepSeek 的 `OFFICE_DEEPSEEK_NODE_BIN` 可指定专用 Node.js。见 [运行器执行配置](MANAGED_RUNTIMES.md)。 |
 | `OFFICE_GH_BIN` | GitHub CLI 可执行文件的绝对路径。默认从 PATH 和常用安装路径查找 `gh`。账号和仓库范围在「设置 → 集成 → GitHub」管理。 |
 | `OFFICE_COLLECTOR_PORT` | 默认是工作台端口加一。设为 `0` 可关闭采集入口。 |
 | `OFFICE_COLLECTOR_TLS_CERT`、`OFFICE_COLLECTOR_TLS_KEY` | 采集端直接使用 HTTPS 时，指定可读取的 PEM 证书和私钥。 |
@@ -230,6 +234,10 @@ symbio logout
 
 更多命令与排障见 [完整指南](REMOTE_COLLECTOR_GUIDE.md) 和 [Collector README](../collector/README.md)。
 
+### 飞书企业通讯接入
+
+飞书机器人连接运行在主服务中，升级后通过 `npm ci` 安装依赖并重启即可。服务需要能出站访问飞书开放平台 HTTPS / 长连接服务，不需要开放新的入站回调端口。每个应用只在一个服务实例中启用，避免测试副本接收真实消息。应用凭据、用户/群名单和发布流程见 [飞书接入指南](FEISHU_INTEGRATION.md)。
+
 ## 6. 备份、升级与回滚
 
 ### 备份
@@ -246,7 +254,7 @@ sqlite3 -readonly "$data_dir/office.sqlite" \
 
 查询无输出时，使用服务管理器停止实例。前台运行时用 Ctrl+C，或向已确认的服务 PID 发送 SIGTERM。等待进程退出。服务关闭时还在执行的任务会中断，排队和到期的定时任务可能在启动时继续派发。
 
-停服后备份整个数据目录。数据库、共享文件对象和执行产物需来自同一次快照。
+停服后备份整个数据目录。数据库、共享文件对象和执行产物需来自同一次快照。若启用了飞书集成，必须一起备份 `secrets/feishu.key`；只恢复数据库无法解密应用凭据。保护该密钥和包含它的备份，不要提交到 Git。
 
 ```sh
 umask 077

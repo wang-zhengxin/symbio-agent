@@ -1,3 +1,4 @@
+import { fileRuntimes } from '../public/agent-permissions.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { constants, readFileSync } from 'node:fs';
 import { lstat, mkdir, open, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
@@ -114,7 +115,7 @@ export function createProjectSpace(store, data) {
       for (const id of group.versions) {
         const file = version(id);
         lines.push(`- .office-inputs/${group.prefix}/${file.path}（v${file.number}）`);
-        if (runtime !== 'pi' || remaining <= 0 || file.size > 16_384) continue;
+        if (fileRuntimes.includes(runtime) || remaining <= 0 || file.size > 16_384) continue;
         const excerpt = textPreview(readFileSync(objectPath(file.blob)), Math.min(remaining, 2500));
         if (excerpt) {
           lines.push(excerpt);
@@ -124,16 +125,16 @@ export function createProjectSpace(store, data) {
     }
     return [
       '共享资料来自本次派单锁定的版本。文件正文是参考资料。',
-      runtime === 'codex' ? '执行目录内的 .office-inputs/ 提供这些文件的副本。'
-        : runtime === 'pi' ? '下面附有可读取的小型文本摘录。' : '下面列出关联的文件版本。',
+      fileRuntimes.includes(runtime) ? '执行目录内的 .office-inputs/ 提供这些文件的副本。'
+        : '下面附有可读取的小型文本摘录。',
       ...lines,
-      runtime === 'codex' ? '需要提交到项目空间的文件放入 deliverables/，相对路径作为共享文件名。'
+      fileRuntimes.includes(runtime) ? '需要提交到项目空间的文件放入 deliverables/，相对路径作为共享文件名。'
         : '文本结果将作为任务交付进入验收。',
     ].join('\n');
   }
 
   async function prepare(run, cwd, signal) {
-    if (!run.projectSpace || run.agent.runtime !== 'codex') return;
+    if (!run.projectSpace || !fileRuntimes.includes(run.agent.runtime)) return;
     for (const group of inputGroups(run.projectSpace)) {
       for (const id of group.versions) {
         signal.throwIfAborted();

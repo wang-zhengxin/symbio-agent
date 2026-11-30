@@ -6,7 +6,7 @@ import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { runtimeMcpConfig } from './agent-capabilities.js';
-import { effectiveAgentPermissions } from '../public/agent-permissions.js';
+import { effectiveAgentPermissions, executionRuntimes, companyToolRuntimes, workspaceToolRuntimes } from '../public/agent-permissions.js';
 import { runnerEnvironment } from './github-auth.js';
 
 export function redact(value) {
@@ -42,7 +42,7 @@ export async function demoRuntime({emit, signal, run}) {
 }
 
 export function runtimeInstructions(run, runtime = run.agent.runtime) {
-  if (!['codex', 'pi'].includes(runtime)) return null;
+  if (!executionRuntimes.includes(runtime)) return null;
   const {name, role, personality, scope, skills} = run.agent;
   return [
     `你是本地 Agent 公司员工 ${name}，岗位 ${role}。用中文回复。`,
@@ -55,7 +55,9 @@ export function runtimeInstructions(run, runtime = run.agent.runtime) {
     run.kind === 'conversation' ? '这是讨论发言，只提交意见和结论。'
       : run.kind === 'comment' ? '这是任务讨论中的回复。直接输出要发布的评论正文，不执行原任务，不修改文件。'
         : '在职责内执行任务。完成后汇报结果和验证情况。',
-    run.kind === 'task' && runtime === 'codex' && '需要进行公司管理或交接时，使用当前提供的 office 工具。使用 office_task_discussion 可读取执行期间的最新评论。',
+    run.kind === 'task' && companyToolRuntimes.includes(runtime) && '需要进行公司管理或交接时，使用当前提供的 office 工具。使用 office_task_discussion 可读取执行期间的最新评论。',
+    workspaceToolRuntimes.includes(runtime) && '任务文件通过平台提供的 workspace_list、workspace_read 和授权的 workspace_write 工具访问。使用任务目录相对路径，交付文件放入 deliverables/。',
+    runtime === 'antigravity' && '使用文件工具完成任务目录内的文件读写。当前内置终端、浏览器、越界文件和未授权 MCP 请求会被拒绝，不要调用这些工具；测试命令记录在交付中由测试工程师执行。公司工具与 GitHub 工具通过 symbio_office MCP 提供，外部工具仅提供管理员授权的名单。',
     run.githubAccess && '通过提供的 github_* 工具操作工作区授权的 GitHub 仓库。可用 github_list_repositories 确认范围，并记录提交 SHA 或 PR 链接。',
     run.kind === 'task' && runtime === 'pi' && effectiveAgentPermissions(run.agent).comments && '如果需要在任务讨论中发消息，可在最终输出另起一行写 OFFICE_COMMENT {"text":"@同事姓名 消息正文"}。可带 replyToId 回复，或用 parent:true 发送到父任务。每次最多三条，另写正常交付正文。',
   ].filter(Boolean).join('\n');

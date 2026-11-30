@@ -8,7 +8,7 @@ const api = 'https://api.github.com';
 // Keep GitHub credentials in the service process. Do not inherit them in runners.
 export function runnerEnvironment(env = process.env) {
   return Object.fromEntries(Object.entries(env).filter(([key]) =>
-    !/^(?:GH_|GITHUB_|OFFICE_GH_|OFFICE_GITHUB_|GIT_CONFIG(?:_|$)|GIT_ASKPASS$|SSH_ASKPASS$|SSH_AUTH_SOCK$)/i.test(key)));
+    !/^(?:GH_|GITHUB_|OFFICE_GH_|OFFICE_GITHUB_|OFFICE_WORKBUDDY_ACCESS_TOKEN$|DEEPSEEK_API_KEY$|GIT_CONFIG(?:_|$)|GIT_ASKPASS$|SSH_ASKPASS$|SSH_AUTH_SOCK$)/i.test(key)));
 }
 
 async function ghToken(signal) {

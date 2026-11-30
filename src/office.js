@@ -8,13 +8,12 @@ import { createTaskDiscussion } from './task-discussion.js';
 import { avatarIds } from '../public/office-avatars.js';
 import { assignWorkstation } from './workstations.js';
 import { mcpFields } from './agent-capabilities.js';
-import { agentPermissionDefinitions, effectiveAgentPermissions, agentAuthorization, agentCanExecute } from '../public/agent-permissions.js';
+import { agentPermissionDefinitions, effectiveAgentPermissions, agentAuthorization, agentCanExecute, executionRuntimes, mcpRuntimes } from '../public/agent-permissions.js';
 import { candidateRuntimes, runnerConnected } from '../public/discovery-model.js';
 import { normalizeGithubScope, snapshotGithubAccess } from './github-integration.js';
 
 const terminal = ['completed', 'failed', 'cancelled', 'interrupted'];
 const maxTokens = 1_000_000_000_000;
-const modelRuntimes = ['codex', 'pi'];
 const time = () => new Date().toISOString();
 const field = (value, label, limit = 120) => string(value, label, limit);
 const note = (value, label, limit = 8000) => string(value, label, limit, true);
@@ -167,9 +166,11 @@ export function createOffice(store, settings = createSettings(store), space) {
     else if (prior.github) authorization.github = prior.github;
     for (const id of authorization.mcpServerIds) requireRecord('mcpServer', id, 'MCP 服务');
     const permissions = effectiveAgentPermissions({role, runtime, authorization});
-    const mcpServerIds = authorization.execution && modelRuntimes.includes(runtime) ? authorization.mcpServerIds : [];
+    const mcpServerIds = authorization.execution && mcpRuntimes.includes(runtime) ? authorization.mcpServerIds : [];
     const sandbox = authorization.execution ? authorization.sandbox : 'read-only';
     const model = runtime === 'observed' ? '' : note(input.model, '模型', 100);
+    if (['claude','workbuddy'].includes(runtime) && model.startsWith('-')) fail('模型名称不能以短横线开头');
+    if (runtime === 'opencode' && model && !/^[\w.@:-]+\/[\w./@:-]+$/.test(model)) fail('OpenCode 模型应填写 provider/model');
     if (runtime === 'pi' && model.startsWith('-')) fail('Pi 模型名称不能以短横线开头');
     return {
       name: field(input.name, '姓名'), role, permissions, authorization,
@@ -205,7 +206,7 @@ export function createOffice(store, settings = createSettings(store), space) {
           (!source.present && runnerId !== before?.runnerCandidateId)) fail('请选择可用的运行器来源', 409);
       if (!runnerConnected(source) && runnerId !== before?.runnerCandidateId) fail('请先在发现与接入中接入该运行器', 409);
     }
-    const allowed = source ? candidateRuntimes(source) : before?.candidateId ? [before.runtime] : [...modelRuntimes, 'demo'];
+    const allowed = source ? candidateRuntimes(source) : before?.candidateId ? [before.runtime] : [...executionRuntimes, 'demo'];
     const profile = agentProfile(input, allowed, before);
     if ((profile.runtime !== before?.runtime || runnerId !== before?.runnerCandidateId) && before &&
         list('run').some(run => run.agentId === before.id && active.includes(run.status))) fail('员工仍有排队或执行中的任务，请结束后切换 Agent', 409);
@@ -273,8 +274,13 @@ export function createOffice(store, settings = createSettings(store), space) {
 
   function assignableAgent(id, label) {
     const agent = requireRecord('agent', id, label);
+    if (agent.runtime === 'workbuddy-cloud') fail('旧云端执行来源已停用，请改绑本机 WorkBuddy', 409);
     if (agent.runtime === 'observed') fail('该来源尚未接入执行适配器，授权不能代替适配能力', 409);
     if (!agentCanExecute(agent)) fail('管理员尚未允许该员工执行平台任务', 409);
+    if (['claude','opencode','deepseek','workbuddy'].includes(agent.runtime) && agent.runnerCandidateId) {
+      const source = get('candidate',agent.runnerCandidateId);
+      if (!source?.present || !candidateRuntimes(source).includes(agent.runtime)) fail('运行器暂不可用，请检查服务端凭据或安装并重新扫描', 409);
+    }
     return agent;
   }
 
@@ -418,7 +424,11 @@ export function createOffice(store, settings = createSettings(store), space) {
 
   function taskDiscussion(run, parent) {
     const task = discussionTask(run, parent);
-    return {comments:discussion.context(task.id, 20), mentionTargets:discussion.people()};
+    const reference = ({id, number, title, status, assigneeId, dependencyIds}) =>
+      ({id, number, title, status, assigneeId, dependencyIds});
+    return {task:reference(task),
+      subtasks:list('task').filter(item => item.parentId === task.id).map(reference),
+      comments:discussion.context(task.id, 20), mentionTargets:discussion.people()};
   }
 
   function changeTask(task, status, extra = {}) {
@@ -428,7 +438,7 @@ export function createOffice(store, settings = createSettings(store), space) {
   }
 
   function account(scope, id, runs = list('run'), budget = get('budget', scope + ':' + id)) {
-    const scoped = runs.filter(run => modelRuntimes.includes(run.agent.runtime) &&
+    const scoped = runs.filter(run => (executionRuntimes.includes(run.agent.runtime) || run.agent.runtime === 'workbuddy-cloud') &&
       (scope === 'company' || (scope === 'agent' ? run.agentId === id : run.agent.teamId === id)));
     const spent = scoped.reduce((total, run) => total + (run.usage?.totalTokens ?? 0), 0);
     const reserved = scoped.filter(run => live.includes(run.status))
@@ -557,7 +567,7 @@ export function createOffice(store, settings = createSettings(store), space) {
     return tx(() => {
       const run = requireRecord('run', id, '执行');
       if (run.status !== 'queued') fail('该执行不在队列中', 409);
-      const billable = modelRuntimes.includes(run.agent.runtime);
+      const billable = executionRuntimes.includes(run.agent.runtime);
       if (billable) {
         const accounts = [account('company', 'local'), account('agent', run.agentId)];
         if (run.agent.teamId) accounts.push(account('team', run.agent.teamId));
