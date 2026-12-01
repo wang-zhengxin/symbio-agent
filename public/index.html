@@ -154,13 +154,16 @@
                   <label class="task-composer-label" for="task-comment-text">发表评论</label>
                   <div class="task-composer-field">
                     <div id="task-mention-suggest" class="task-mention-suggest" role="listbox" aria-label="提及成员建议" hidden></div>
-                    <textarea id="task-comment-text" name="text" maxlength="4000" placeholder="写下进展、问题或交接信息…输入 @ 可直接提及成员" required></textarea>
+                    <textarea id="task-comment-text" name="text" maxlength="4000" placeholder="写下进展、问题或交接信息…输入 @ 可直接提及成员，支持粘贴或拖拽图片"></textarea>
                   </div>
                 </div>
+                <div id="task-comment-images" class="task-comment-images" aria-label="待发送的图片" hidden></div>
                 <div id="task-comment-mentions" class="task-comment-mentions" aria-label="已提及的成员" hidden></div>
                 <label class="checkbox task-email-option"><input type="checkbox" name="emailMentions" checked>向已开启邮件通知的 @ 用户发送评论</label>
                 <div class="modal-comment-actions">
                   <button id="task-mention-button" class="chevron-trigger" type="button" aria-controls="task-mention-suggest" aria-expanded="false">@ 成员</button>
+                  <input id="task-comment-image-input" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden>
+                  <button id="task-image-button" type="button">添加图片</button>
                   <p class="error" role="alert"></p><button class="primary" type="submit">发表评论</button>
                 </div>
               </form>
@@ -168,6 +171,20 @@
           </div>
         </div>
         <aside id="task-detail-rail" class="modal-body task-detail-rail" aria-label="任务属性与执行记录"></aside>
+      </div>
+    </div>
+  </dialog>
+  <dialog class="modal task-image-lightbox" id="task-image-lightbox" aria-labelledby="task-image-lightbox-title">
+    <div class="modal-layout">
+      <header class="modal-header task-detail-toolbar">
+        <h2 id="task-image-lightbox-title" tabindex="-1" autofocus>图片预览</h2>
+        <div class="task-toolbar-actions">
+          <a id="task-image-lightbox-link" class="task-image-open" target="_blank" rel="noopener noreferrer">新窗口打开</a>
+          <button class="modal-close" type="button" data-modal-close aria-label="关闭图片预览"><svg aria-hidden="true"><use href="#modal-close-icon"/></svg></button>
+        </div>
+      </header>
+      <div class="modal-body task-image-lightbox-body">
+        <img id="task-image-lightbox-img" alt="">
       </div>
     </div>
   </dialog>

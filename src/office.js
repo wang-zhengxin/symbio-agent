@@ -18,9 +18,9 @@ const time = () => new Date().toISOString();
 const field = (value, label, limit = 120) => string(value, label, limit);
 const note = (value, label, limit = 8000) => string(value, label, limit, true);
 
-export function createOffice(store, settings = createSettings(store), space) {
+export function createOffice(store, settings = createSettings(store), space, commentImages) {
   const { get, put, remove, list, tx, event } = store;
-  const discussion = createTaskDiscussion(store, settings, enqueueReply);
+  const discussion = createTaskDiscussion(store, settings, enqueueReply, commentImages);
   const childrenOf = id => list('task').filter(task => task.parentId === id);
   function requireRecord(kind, id, label) {
     const record = get(kind, id);
@@ -499,8 +499,10 @@ export function createOffice(store, settings = createSettings(store), space) {
     const prompt = [
       `任务：${task.title}\n${task.description}\n${task.acceptance}`,
       '近期评论（供参考）：' + JSON.stringify(discussion.context(task.id, 6)),
-      `请回复 ${comment.author} 的这条评论：\n${comment.text}`,
-    ].join('\n\n');
+      `请回复 ${comment.author} 的这条评论：\n${comment.text || '（仅附带图片）'}`,
+      comment.images?.length && '评论附带图片（已在执行目录内提供只读副本，可直接读取查看）：\n' +
+        comment.images.map(img => `- ${img.name}: .office-inputs/comment-images/${img.id}.${img.ext}`).join('\n'),
+    ].filter(Boolean).join('\n\n');
     return enqueue({...agent, sandbox:'read-only'}, task.id, settings.runtime().meetingReserve, prompt, {replyToId:comment.id});
   }
 

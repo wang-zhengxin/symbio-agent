@@ -26,7 +26,7 @@ export async function connectRuntimeMcpTools(servers, base, {signal, cwd}) {
         const list = await client.listTools(cursor ? {cursor} : {},{signal,timeout:20_000});
         for (const tool of list.tools) {
           if (!server.tools.includes(tool.name)) continue;
-          const name = 'external_'+server.id.replaceAll('-','')+'_'+tool.name;
+          const name = 'external_'+server.id.replaceAll('-','').slice(0,8)+'_'+tool.name;
           if (routes.has(name)) continue;
           routes.set(name,{client,tool:tool.name});
           definitions.push({name,description:tool.description ?? tool.name,inputSchema:tool.inputSchema});

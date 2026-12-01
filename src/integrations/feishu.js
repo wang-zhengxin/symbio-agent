@@ -257,7 +257,8 @@ export function createFeishuIntegration({store,office,settings,directory,clientF
           if(comment&&(run?.kind==='comment'||list('feishu-task').some(source=>source.commentId===comment.id)))continue;
           if(run&&run.kind==='conversation')continue;
           if(item.type==='task.status'&&!['done','cancelled'].includes(item.payload.status))continue;
-          const text=comment?`${taskKey(task)} · ${task.title}\n${comment.author} 评论：\n${comment.text.slice(0,4500)}`:run?`${taskKey(task)} · ${task.title}\n${run.status==='completed'?(run.kind==='comment'?'Agent 回复':'执行完成，待验收'):'执行'+({failed:'失败',interrupted:'中断',cancelled:'取消'}[run.status]||run.status)}\n${(run.status==='completed'?run.output:run.error||'请在工作台查看执行记录').slice(0,4500)}`
+          const commentBody=comment?[comment.text?.slice(0,4500),comment.images?.length?`[附 ${comment.images.length} 张图片]`:''].filter(Boolean).join('\n'):'';
+          const text=comment?`${taskKey(task)} · ${task.title}\n${comment.author} 评论：\n${commentBody}`:run?`${taskKey(task)} · ${task.title}\n${run.status==='completed'?(run.kind==='comment'?'Agent 回复':'执行完成，待验收'):'执行'+({failed:'失败',interrupted:'中断',cancelled:'取消'}[run.status]||run.status)}\n${(run.status==='completed'?run.output:run.error||'请在工作台查看执行记录').slice(0,4500)}`
             :`${taskKey(task)} · ${task.title}\n状态：${statuses[task.status]||task.status}`;
           const channels=new Map();
           for(const source of list('feishu-task').filter(source=>source.taskId===task.id)){

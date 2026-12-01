@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
+import { createCommentImages } from '../src/comment-images.js';
 import { companyTools } from '../src/company-tools.js';
 import { createMentionEmailDelivery } from '../src/mention-email.js';
 import { createOffice } from '../src/office.js';
@@ -126,4 +130,45 @@ test('Comment emails honor both preferences while all explicit recipients keep t
   assert.equal(sent[0].comment.text, comment.text);
   assert.equal(sent[0].url, `http://127.0.0.1:4317/office#tasks/all/${task.id}/${comment.id}`);
   assert.equal(store.list('mention-email').length, 0);
+});
+
+test('Task comments validate, attach, read, and stage images for agent runs', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'symbio-comment-img-'));
+  t.after(() => rmSync(dir, {recursive: true, force: true}));
+  const store = openStore(':memory:');
+  t.after(() => store.close());
+  const settings = createSettings(store);
+  const commentImages = createCommentImages(store, dir);
+  const office = createOffice(store, settings, undefined, commentImages);
+  const agent = office.saveAgent({name:'前端开发', runtime:'demo'});
+  const task = office.saveTask({title:'核对页面截图', assigneeId:agent.id});
+  const otherTask = office.saveTask({title:'其他任务', assigneeId:agent.id});
+
+  const pngBytes = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360f8cf000002010100e26f251b0000000049454e44ae426082', 'hex');
+  await assert.rejects(() => commentImages.upload(task.id, 'bad.svg', Buffer.from('<svg/>')), {status: 415});
+
+  const uploaded = await commentImages.upload(task.id, 'desktop-390.png', pngBytes);
+  assert.equal(uploaded.mime, 'image/png');
+  assert.equal(uploaded.ext, 'png');
+  assert.equal(uploaded.url, `/api/tasks/${task.id}/comment-images/${uploaded.id}`);
+
+  const readBack = await commentImages.read(task.id, uploaded.id);
+  assert.deepEqual(readBack.bytes, pngBytes);
+  await assert.rejects(() => commentImages.read(otherTask.id, uploaded.id), {status: 404});
+  assert.throws(() => office.commentTask(otherTask.id, {text:'跨任务引用', images:[uploaded.id]}), {status: 404});
+
+  const comment = office.commentTask(task.id, {text:'', images:[uploaded.id], mentions:['agent:' + agent.id]});
+  assert.equal(comment.text, '');
+  assert.equal(comment.images.length, 1);
+  assert.equal(comment.images[0].id, uploaded.id);
+  assert.equal(comment.responseRunIds.length, 1);
+
+  const replyRun = store.get('run', comment.responseRunIds[0]);
+  assert.match(replyRun.prompt, /\.office-inputs\/comment-images\//);
+  assert.throws(() => office.commentTask(task.id, {text:'重复复用', images:[uploaded.id]}), {status: 409});
+
+  const runCwd = join(dir, 'run-workspace');
+  const staged = await commentImages.stageForRun(task.id, runCwd);
+  assert.deepEqual(staged, [`.office-inputs/comment-images/${uploaded.id}.png`]);
+  assert.deepEqual(readFileSync(join(runCwd, staged[0])), pngBytes);
 });

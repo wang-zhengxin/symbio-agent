@@ -53,6 +53,7 @@ export async function antigravityPath(cwd, path, write = false, {readOnlyRoots =
 export async function antigravityPermission({toolCall, cwd, writable, allowedMcp, readOnlyRoots = []}) {
   const call = toolCall ?? {}, args = call.rawInput ?? call.args ?? {};
   if (allowedMcp.has(call.name)) return true;
+  if (call.name === 'call_mcp_tool' && args.ServerName === 'symbio_office' && allowedMcp.has('mcp_symbio_office_' + args.ToolName)) return true;
   // Never infer authority from the natural-language title or the model's claim of safety.
   if (!['read_file','view_file','list_dir','find_by_name','grep_search','write_file','edit_file','replace_file_content','multi_replace_file_content'].includes(call.name)) return false;
   const write = ['write_file','edit_file','replace_file_content','multi_replace_file_content'].includes(call.name);

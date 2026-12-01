@@ -81,7 +81,7 @@ const memberActions = new Set([
   'project-tasks', 'project-space', 'space-tab', 'space-preview', 'space-delivery', 'space-compare',
   'task-view', 'task-discussion-view', 'task-filters-clear', 'task-view-switch', 'task-jump-comment',
   'task-view-set', 'task-group-toggle', 'task-selection-clear', 'task-export', 'task-table-group', 'task-table-columns', 'task-table-column',
-  'task-reply', 'task-remove-mention', 'task-compose', 'board-scope', 'board-filter', 'board-display',
+  'task-reply', 'task-remove-mention', 'task-remove-image', 'task-image-preview', 'task-compose', 'board-scope', 'board-filter', 'board-display',
   'board-show-meta', 'board-hide-empty', 'board-all-columns', 'board-task-menu', 'board-copy-link', 'board-column-menu', 'board-column-filter',
 ]);
 const isMember = () => signedInUser?.role === 'member';
@@ -734,6 +734,11 @@ let mentionMatches = [];
 let mentionActiveIndex = 0;
 let mentionComposing = false;
 let suppressNextLineBreak = false;
+let draftImages = [];
+let uploadingImages = 0;
+const maxCommentImages = 6;
+const maxCommentImageBytes = 8 * 1024 * 1024;
+const allowedCommentImageTypes = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 
 const formatMentionToken = personName => /[\s@，。！？；：、,.!?;:()\[\]]/u.test(personName)
   ? `@[${personName}]` : `@${personName}`;
@@ -893,6 +898,69 @@ function openMentionFromButton() {
   syncMentionSuggest();
 }
 
+function showDraftImages() {
+  const container = el('task-comment-images');
+  container.hidden = !draftImages.length && !uploadingImages;
+  container.innerHTML = draftImages.map(image =>
+    `<div class="task-comment-draft-item" title="${escape(image.name)}">
+      <button type="button" class="task-comment-draft-preview" data-action="task-image-preview"
+        data-id="${escape(image.url)}" data-name="${escape(image.name)}" aria-label="预览 ${escape(image.name)}">
+        <img src="${escape(image.url)}" alt="${escape(image.name)}">
+      </button>
+      <button type="button" class="task-comment-draft-remove" data-action="task-remove-image"
+        data-id="${escape(image.id)}" aria-label="移除图片 ${escape(image.name)}">×</button>
+    </div>`).join('') +
+    (uploadingImages > 0 ? `<span class="task-comment-draft-uploading">正在上传 ${uploadingImages} 张图片…</span>` : '');
+}
+
+async function uploadCommentImages(fileList) {
+  const taskId = selectedTask;
+  if (!taskId) return;
+  const files = [...fileList].filter(Boolean);
+  if (!files.length) return;
+  const error = commentForm.querySelector('.error');
+  const available = Math.max(0, maxCommentImages - draftImages.length - uploadingImages);
+  if (!available) {
+    error.textContent = `每条评论最多添加 ${maxCommentImages} 张图片`;
+    return;
+  }
+  const queued = files.slice(0, available);
+  let lastError = files.length > available ? `每条评论最多添加 ${maxCommentImages} 张图片` : '';
+  for (const file of queued) {
+    if (file.type && !allowedCommentImageTypes.has(file.type)) {
+      lastError = '仅支持 PNG、JPG、GIF 或 WebP 图片';
+      continue;
+    }
+    if (file.size > maxCommentImageBytes) {
+      lastError = '单张图片不能超过 8 MB';
+      continue;
+    }
+    uploadingImages += 1;
+    showDraftImages();
+    try {
+      const filename = file.name || `截图-${new Date().toISOString().slice(11, 19).replace(/:/g, '')}.png`;
+      const result = await fetch(`/api/tasks/${taskId}/comment-images?name=${encodeURIComponent(filename)}`, {
+        method: 'POST',
+        headers: {'Content-Type': file.type || 'application/octet-stream'},
+        body: file,
+      });
+      const payload = await result.json();
+      if ([401, 428].includes(result.status) && signedInUser) reloadAccount();
+      if (!result.ok) throw new Error(payload.error || '图片上传失败');
+      if (taskId === selectedTask) {
+        draftImages.push(payload);
+        lastError = '';
+      }
+    } catch (err) {
+      lastError = err.message || '图片上传失败';
+    } finally {
+      uploadingImages = Math.max(0, uploadingImages - 1);
+      if (taskId === selectedTask) showDraftImages();
+    }
+  }
+  if (taskId === selectedTask) error.textContent = lastError;
+}
+
 function showDraftMentions() {
   const container = el('task-comment-mentions');
   container.hidden = !draftMentions.size;
@@ -921,6 +989,9 @@ function clearTaskComposer() {
   commentForm.reset();
   commentForm.querySelector('.error').textContent = '';
   draftMentions.clear();
+  draftImages = [];
+  uploadingImages = 0;
+  showDraftImages();
   setReplyTarget();
   closeMentionSuggest();
 }
@@ -934,6 +1005,11 @@ function discussionHtml(comments, runs) {
     const parent = byId.get(comment.replyToId);
     const mentions = (comment.mentions ?? []).map(person =>
       `<span class="task-mention">@${escape(person.name)}</span>`).join('');
+    const gallery = (comment.images ?? []).map(image =>
+      `<button type="button" class="task-comment-image-tile" data-action="task-image-preview"
+        data-id="${escape(image.url)}" data-name="${escape(image.name)}" aria-label="查看大图：${escape(image.name)}">
+        <img src="${escape(image.url)}" alt="${escape(image.name)}" loading="lazy">
+      </button>`).join('');
     const responses = (comment.responseRunIds ?? []).map(id => byRun.get(id)).filter(run => run && run.status !== 'completed');
     return `<article class="task-post" id="comment-${escape(comment.id)}" tabindex="-1">
       <div class="task-post-meta"><span class="task-post-avatar" data-kind="${comment.authorKind === 'agent' ? 'agent' : 'human'}"
@@ -941,7 +1017,8 @@ function discussionHtml(comments, runs) {
         <span class="task-post-role">${comment.authorKind === 'agent' ? 'Agent' : '真人'}${comment.authorUsername ? ' · ' + escape(comment.authorUsername) : ''}</span>
         <time datetime="${escape(comment.createdAt)}">${escape(localDateTime(comment.createdAt))}</time></div>
       ${parent ? `<button type="button" class="task-post-reference" data-action="task-jump-comment" data-id="${escape(parent.id)}">↳ 回复 ${escape(parent.author)}</button>` : ''}
-      <p>${escape(comment.text)}</p>
+      ${comment.text ? `<p>${escape(comment.text)}</p>` : ''}
+      ${gallery ? `<div class="task-comment-gallery" aria-label="评论图片">${gallery}</div>` : ''}
       ${mentions ? `<div class="task-comment-mentions">${mentions}</div>` : ''}
       <div class="task-post-actions">${btn('task-reply', '回复', comment.id)}
         ${responses.map(run => btn('task-run-view', name('agents', run.agentId) + ' · ' + (labels[run.status] ?? run.status), run.id)).join('')}</div>
@@ -2650,6 +2727,21 @@ async function action(type, id, anchor) {
       commentText.focus();
       break;
     }
+    case 'task-remove-image':
+      draftImages = draftImages.filter(image => image.id !== id);
+      showDraftImages();
+      commentText.focus();
+      break;
+    case 'task-image-preview': {
+      const title = anchor?.dataset.name || '图片预览';
+      el('task-image-lightbox-title').textContent = title;
+      const previewImg = el('task-image-lightbox-img');
+      previewImg.src = id;
+      previewImg.alt = title;
+      el('task-image-lightbox-link').href = id;
+      openModal('task-image-lightbox');
+      break;
+    }
     case 'task-run-view':
       await action('run-view', id);
       break;
@@ -3006,7 +3098,7 @@ document.addEventListener('click', async event => {
         el('overview-dialog').close();
       }
       await action(type, button.dataset.id, button);
-      if (!['task-compose', 'task-reply', 'task-remove-mention', 'task-jump-comment'].includes(type)) {
+      if (!['task-compose', 'task-reply', 'task-remove-mention', 'task-remove-image', 'task-image-preview', 'task-jump-comment'].includes(type)) {
         scheduleRefresh();
       }
     } catch (error) {
@@ -3108,6 +3200,41 @@ commentText.addEventListener('keydown', event => {
     commentForm.requestSubmit();
   }
 });
+el('task-image-lightbox').addEventListener('click', event => {
+  if (event.target === event.currentTarget) event.currentTarget.close();
+});
+el('task-image-lightbox').addEventListener('close', () => {
+  if (!el('task-image-lightbox').open) el('task-image-lightbox-img').removeAttribute('src');
+});
+el('task-image-button').addEventListener('click', () => el('task-comment-image-input').click());
+el('task-comment-image-input').addEventListener('change', event => {
+  uploadCommentImages(event.target.files);
+  event.target.value = '';
+});
+commentText.addEventListener('paste', event => {
+  const items = [...(event.clipboardData?.items ?? [])];
+  const files = items.filter(item => item.kind === 'file' && item.type.startsWith('image/'))
+    .map(item => item.getAsFile()).filter(Boolean);
+  if (!files.length) return;
+  const plainText = event.clipboardData?.getData('text/plain') ?? '';
+  if (!plainText) event.preventDefault();
+  uploadCommentImages(files);
+});
+commentForm.addEventListener('dragover', event => {
+  if (![...(event.dataTransfer?.types ?? [])].includes('Files')) return;
+  event.preventDefault();
+  commentForm.classList.add('is-dragover');
+});
+commentForm.addEventListener('dragleave', event => {
+  if (!commentForm.contains(event.relatedTarget)) commentForm.classList.remove('is-dragover');
+});
+commentForm.addEventListener('drop', event => {
+  commentForm.classList.remove('is-dragover');
+  const files = [...(event.dataTransfer?.files ?? [])].filter(file => file.type.startsWith('image/'));
+  if (!files.length) return;
+  event.preventDefault();
+  uploadCommentImages(files);
+});
 commentForm.addEventListener('submit', async event => {
   event.preventDefault();
   const form = event.currentTarget;
@@ -3115,11 +3242,22 @@ commentForm.addEventListener('submit', async event => {
   const id = selectedTask;
   const error = form.querySelector('.error');
   if (!id || submit.disabled) return;
+  if (uploadingImages > 0) {
+    error.textContent = '图片正在上传，请稍候…';
+    return;
+  }
+  const text = String(new FormData(form).get('text') ?? '');
+  if (!text.trim() && !draftImages.length) {
+    error.textContent = '请输入评论内容或添加图片';
+    commentText.focus();
+    return;
+  }
   submit.disabled = true;
   error.textContent = '';
   try {
-    const comment = await api('tasks/' + id + '/comments', {text:new FormData(form).get('text'),
-      replyToId, mentions:[...draftMentions.keys()], emailMentions:form.elements.emailMentions.checked});
+    const comment = await api('tasks/' + id + '/comments', {text,
+      replyToId, mentions:[...draftMentions.keys()], images:draftImages.map(image => image.id),
+      emailMentions:form.elements.emailMentions.checked});
     if (id === selectedTask) {
       clearTaskComposer();
       selectedComment = comment.id;

@@ -26,7 +26,7 @@ async function artifactPaths(root) {
   return files;
 }
 
-export function createScheduler({store, office, space, github, data, concurrency, executable, piExecutable = 'pi', antigravityExecutable = 'agy', piProviderExtension,
+export function createScheduler({store, office, space, commentImages, github, data, concurrency, executable, piExecutable = 'pi', antigravityExecutable = 'agy', piProviderExtension,
   executables = {codex:executable, pi:piExecutable, antigravity:antigravityExecutable, claude:'claude', opencode:'opencode', workbuddy:'codebuddy', deepseek:'dsh'},
   configuration = () => ({concurrency, timeoutMinutes: 15})}) {
   const workers = new Map();
@@ -68,6 +68,7 @@ export function createScheduler({store, office, space, github, data, concurrency
       await mkdir(cwd, {recursive: true, mode: 0o700});
       emit('run.workspace', {cwd});
       await space?.prepare(run, cwd, controller.signal);
+      await commentImages?.stageForRun(run.taskId, cwd);
       await prepareSkillFiles(run,data,cwd);
       const runtime = runtimes.get(run.agent.runtime);
       if (!runtime) throw new Error('该员工没有平台执行权限');

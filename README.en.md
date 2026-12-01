@@ -1,6 +1,6 @@
 # Symbio Agent · Local-First Multi-Agent Collaboration Workspace
 
-[Live Product Page & 3D Demo](https://wang-zhengxin.github.io/symbio-agent/) · [Live Product Site & 3D Demo](https://wang-zhengxin.github.io/symbio-agent/) · [简体中文](README.md) · [Deployment Guide (ZH)](docs/DEPLOYMENT.md) · [Agent Onboarding (ZH)](docs/AGENT_ONBOARDING.md) · [Remote Collector Guide (ZH)](docs/REMOTE_COLLECTOR_GUIDE.md) · [GitHub Integration (ZH)](docs/GITHUB_INTEGRATION.md) · [Feishu Integration (ZH)](docs/FEISHU_INTEGRATION.md)
+[Live Product Site & 3D Demo](https://wang-zhengxin.github.io/symbio-agent/) · [简体中文](README.md) · [Deployment Guide (ZH)](docs/DEPLOYMENT.md) · [Agent Onboarding (ZH)](docs/AGENT_ONBOARDING.md) · [Docker Deploy MCP (ZH)](docs/DOCKER_DEPLOY_MCP.md) · [Remote Collector Guide (ZH)](docs/REMOTE_COLLECTOR_GUIDE.md) · [GitHub Integration (ZH)](docs/GITHUB_INTEGRATION.md) · [Feishu Integration (ZH)](docs/FEISHU_INTEGRATION.md)
 
 **Symbio Agent** is an independently built, local-first workspace where human teammates and AI agents (Codex, Pi, Antigravity, Claude Code, OpenCode, WorkBuddy, and DeepSeek) collaborate inside an interactive **3D digital office**. It unifies spatial office building, desk assignment, squads, Skills, MCP tools, task boards, multi-round meetings, shared file review, and three-tier token budgets. All state and run events live in local SQLite and stream to browsers in real time over SSE.
 
@@ -12,7 +12,7 @@
 - **Runtime Discovery & Remote Collection**: Auto-scans local PATH/processes and pairs remote hosts via the standalone `symbio` (`symbio-agent-collector`) CLI, recognizing Codex, Pi, Claude Code, Gemini CLI, OpenCode, Aider, Cursor Agent, Copilot CLI, Qwen Code, Kiro CLI, OpenClaw, WorkBuddy, and Antigravity. Connecting a runtime is decoupled from creating staff so multiple agents can share one runtime.
 - **Managed task execution**: The Symbio server launches installed Codex, Pi, Antigravity, Claude Code, OpenCode, WorkBuddy (CodeBuddy CLI), and DeepSeek Harness clients. See the [runtime setup and capability guide](docs/MANAGED_RUNTIMES.md) for credentials, tools, and deployment steps.
 - **Organization, Skills, MCP & GitHub Governance**: Manage mixed human/AI squads, download commit-pinned Skills from public catalogs or import `SKILL.md`, configure Streamable HTTP / stdio MCP tool allowlists, grant repo-scoped GitHub access, and safely delete squads, skills, MCP servers, labels, and custom properties with atomic cascading cleanup and audit logs.
-- **Task Flow, Meetings & Three-Way Delivery Review**: Switch between board, list, and table views (with CSV export), schedule one-time dispatches, break down subtasks, `@mention` humans or agents in threads, escalate 2-person chats into 3+ meeting room rounds, and approve shared project deliverables with baseline/current/draft three-way diff and conflict detection.
+- **Task Flow, Rich Comments & Three-Way Delivery Review**: Switch between board, list, and table views (with CSV export), schedule one-time dispatches, break down subtasks, `@mention` humans or agents with live inline autocomplete while typing, attach images to comments (via file picker, clipboard screenshot paste, or drag-and-drop with lightbox zoom and automatic read-only staging to `.office-inputs/comment-images/` for agent runs), escalate 2-person chats into 3+ meeting room rounds, and approve shared project deliverables with baseline/current/draft three-way diff and conflict detection.
 - **Three-Tier Token Budgets & Local Security**: Enforce company, squad, and individual token allowances with pre-run reservations; bind to `127.0.0.1` by default with admin/member role isolation and read-only / run-directory sandbox modes.
 
 ---
@@ -111,12 +111,12 @@ Switch seamlessly between **Default Layout Extension** (`default`) and **From-Sc
 
 - **Settings** uses a three-column layout across Personal Settings, Workspace Management, Task Configuration, Connections & Extensions (GitHub / Feishu / MCP), and System Records (last 100 audit events).
 - **Atomic Cascading Deletion**: Squads, Skills, MCP servers, labels, and custom properties can be deleted cleanly with confirmation modals; all references across agents, humans, tasks, zones, and budgets are cleaned up atomically and audited.
-- **Skills & MCP**: Download commit-pinned skill directories from Anthropic Skills, OpenAI Plugins, Vercel Agent Skills, skills.sh, and SkillsMP (stored under `OFFICE_DATA_DIR/skill-packages/`), or import `SKILL.md` manually. Configure Streamable HTTP (`OFFICE_MCP_*` bearer env refs) or local stdio MCP servers with explicit tool allowlists.
+- **Skills, MCP & Scoped Remote Docker Deploy**: Download commit-pinned skill directories from Anthropic Skills, OpenAI Plugins, Vercel Agent Skills, skills.sh, and SkillsMP (stored under `OFFICE_DATA_DIR/skill-packages/`), or import `SKILL.md` manually. Configure Streamable HTTP (`OFFICE_MCP_*` bearer env refs) or local stdio MCP servers with explicit tool allowlists across Codex, Pi, and Antigravity. Includes a built-in scoped Docker remote deploy MCP (`tools/docker-deploy-mcp.mjs`, see [docs/DOCKER_DEPLOY_MCP.md](docs/DOCKER_DEPLOY_MCP.md)) so DevOps agents can stage artifacts, deploy via Docker Compose, and verify HTTP endpoints without exposing SSH credentials in prompts.
 - **GitHub Access**: Connect the host's local `gh` login under **Settings → Integrations → GitHub** with per-repo operation grants that agents can narrow further, fully audited.
 
-### Feishu Bot Identities
+### Integrations Hub & Feishu Bot Identities
 
-Bind each Agent to a separate Feishu self-built app bot in **Settings → Integrations → Feishu**. Authorized users can create, run and query tasks through private messages or group mentions, add comments, and receive results in the original chat. The service uses a long connection without a public webhook endpoint. New tasks default to pending; execution continues to enforce the Agent's existing permissions. Configure app credentials, user/group allowlists, and publish the app in Feishu before live use. See the [setup and usage guide (ZH)](docs/FEISHU_INTEGRATION.md).
+**Settings → Integrations** provides a scalable catalog hub (Feishu, GitHub, plus upcoming DingTalk / WeCom / WeChat slots). Inside **Feishu**, bind each Agent to a separate Feishu self-built app bot with private chat, group `@mention`, task/comment sync, and per-bot proactive push toggles for workspace conversations and task updates. The service uses a long connection without a public webhook endpoint. New tasks default to pending; execution continues to enforce the Agent's existing permissions. See the [setup and usage guide (ZH)](docs/FEISHU_INTEGRATION.md).
 
 ### Runtime Discovery & Remote Collector (`symbio`)
 
@@ -148,6 +148,7 @@ HTTP action → SQLite transaction (business state, 3D layout & audit events)
 - `public/`: Workspace web app (Three.js 3D engine, magnetic from-scratch builder, A\* pathfinder, task/project/settings views)
 - `apogee/`: Product landing page, interactive 3D demo & usage guide (React + Vite + Tailwind)
 - `collector/`: Standalone remote collector & read-only CLI (`symbio` / `symbio-agent-collector`)
+- `tools/`: Scoped local MCP tools ready for agent binding (e.g. `docker-deploy-mcp.mjs`)
 - `test/`: Node built-in test runner suite
 
 ```sh

@@ -15,6 +15,7 @@ import { addWorkstations, backfillWorkstations, removeWorkstations } from './wor
 import { saveOfficeItems } from './furniture.js';
 import { runTrace } from './run-trace.js';
 import { createProjectSpace, maxSpaceFileBytes } from './project-space.js';
+import { createCommentImages, maxCommentImageBytes } from './comment-images.js';
 import { createAccounts, sessionCookie } from './accounts.js';
 import { createMailer } from './mailer.js';
 import { createMentionEmailDelivery } from './mention-email.js';
@@ -72,7 +73,8 @@ const mentionEmails = createMentionEmailDelivery(store, mailer?.sendMention, `ht
 const settings = createSettings(store, {concurrencyOverride: concurrency});
 const workspace = createWorkspace(store);
 const space = createProjectSpace(store, data);
-const office = createOffice(store, settings, space);
+const commentImages = createCommentImages(store, data);
+const office = createOffice(store, settings, space, commentImages);
 const github = createGithubIntegration(store);
 const feishu = createFeishuIntegration({store,office,settings,directory:data});
 const skillMarketplace = createSkillMarketplace(store,office,data);
@@ -93,7 +95,7 @@ const executables = Object.fromEntries(await Promise.all(cliRuntimes.map(async p
   await resolveProviderExecutable(provider,{execution:true}) || process.env['OFFICE_'+provider.toUpperCase()+'_BIN'] ||
     cliDefaults[provider] || provider,
 ])));
-const scheduler = createScheduler({store, office, space, github, data, configuration: settings.runtime,
+const scheduler = createScheduler({store, office, space, commentImages, github, data, configuration: settings.runtime,
   executables,
   piProviderExtension: process.env.OFFICE_PI_PROVIDER_EXTENSION});
 const clients = new Set();
@@ -260,8 +262,10 @@ function requireUser(req, path, spaceRoute) {
   if (!user.email) fail('请先验证并绑定邮箱', 428);
   if (user.role === 'admin') return user;
   const sharedRead = req.method === 'GET' && (spaceRoute ||
-    ['/api/state', '/api/events', '/api/inbox'].includes(path) || /^\/api\/tasks\/[a-f0-9-]+$/.test(path));
-  const memberWrite = req.method === 'POST' && (path === '/api/inbox/read' || /^\/api\/tasks\/[a-f0-9-]+\/comments$/.test(path));
+    ['/api/state', '/api/events', '/api/inbox'].includes(path) ||
+    /^\/api\/tasks\/[a-f0-9-]+(?:\/comment-images\/[a-f0-9-]+)?$/.test(path));
+  const memberWrite = req.method === 'POST' && (path === '/api/inbox/read' ||
+    /^\/api\/tasks\/[a-f0-9-]+\/(?:comments|comment-images)$/.test(path));
   if (!sharedRead && !memberWrite) fail('需要管理员权限', 403);
   return user;
 }
@@ -351,6 +355,27 @@ const server = createServer(async (req, res) => {
         const bytes = await requestBytes(req, maxSpaceFileBytes);
         requireUser(req, path, spaceRoute);
         return json(res, await space.upload(projectId, query.get('path'), query.get('base'), bytes), 201);
+      }
+    }
+    const commentImageRoute = path.match(/^\/api\/tasks\/([a-f0-9-]+)\/comment-images(?:\/([a-f0-9-]+))?$/);
+    if (commentImageRoute) {
+      const [, taskId, imageId] = commentImageRoute;
+      if (req.method === 'GET' && imageId) {
+        const image = await commentImages.read(taskId, imageId);
+        res.writeHead(200, {
+          'Content-Type': image.mime,
+          'Content-Disposition': 'inline',
+          'Cache-Control': 'private, max-age=86400',
+        });
+        return res.end(image.bytes);
+      }
+      if (req.method === 'POST' && !imageId) {
+        const contentType = req.headers['content-type']?.split(';')[0] ?? '';
+        if (contentType !== 'application/octet-stream' && !contentType.startsWith('image/')) {
+          fail('需要图片文件内容', 415);
+        }
+        const bytes = await requestBytes(req, maxCommentImageBytes);
+        return json(res, await commentImages.upload(taskId, url.searchParams.get('name'), bytes, user), 201);
       }
     }
     if (req.method === 'GET') {

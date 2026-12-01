@@ -37,7 +37,7 @@ export async function createRuntimeMcpBridge(tools, signal) {
       send(200, {jsonrpc:'2.0',id:message?.id ?? null,error:{code:-32602,message:'MCP 请求失败或未授权'}});
     }
   });
-  server.requestTimeout = 30_000;
+  server.requestTimeout = 70_000;
   await new Promise((resolve, reject) => { server.once('error',reject); server.listen(0,'127.0.0.1',resolve); });
   return {descriptor:{type:'http',name:'symbio_office',url:`http://127.0.0.1:${server.address().port}/mcp`,
     headers:[{name:'Authorization',value:'Bearer '+token}]},

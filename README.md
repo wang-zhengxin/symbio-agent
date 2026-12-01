@@ -1,6 +1,6 @@
 # Symbio Agent · 人机共生多智能体协作工作台
 
-[在线说明与 3D 交互演示](https://wang-zhengxin.github.io/symbio-agent/) · [在线产品主页与 3D 演示](https://wang-zhengxin.github.io/symbio-agent/) · [English](README.en.md) · [部署与运维手册](docs/DEPLOYMENT.md) · [运行器接入指南](docs/AGENT_ONBOARDING.md) · [远程采集客户端](docs/REMOTE_COLLECTOR_GUIDE.md) · [GitHub 授权说明](docs/GITHUB_INTEGRATION.md) · [飞书接入指南](docs/FEISHU_INTEGRATION.md)
+[在线产品主页与 3D 交互演示](https://wang-zhengxin.github.io/symbio-agent/) · [English](README.en.md) · [部署与运维手册](docs/DEPLOYMENT.md) · [运行器接入指南](docs/AGENT_ONBOARDING.md) · [Docker 部署 MCP](docs/DOCKER_DEPLOY_MCP.md) · [远程采集客户端](docs/REMOTE_COLLECTOR_GUIDE.md) · [GitHub 授权说明](docs/GITHUB_INTEGRATION.md) · [飞书接入指南](docs/FEISHU_INTEGRATION.md)
 
 **Symbio Agent** 是一套本地优先（Local-First）的多 Agent 与真人协同办公工作台。它将真人成员与 Codex、Pi 等 AI 智能体汇聚在同一座可交互的 **3D 数字办公室** 中，统一管理空间建造、工位分配、小队组织、Skills、MCP 工具、任务流转、会议讨论、项目文件验收与三级 Token 预算。所有状态与执行事件持久化于本地 SQLite，并通过 SSE 实时同步到浏览器。
 
@@ -117,7 +117,7 @@ OFFICE_SMTP_PASS="你的 SMTP 授权码"
 
 - **多视图任务面板**：支持看板、列表（可折叠状态组）与表格（支持状态分组、列显隐、搜索及勾选/筛选结果 CSV 导出）三种视图并记忆偏好；子任务归属父任务详情管理，全部子任务验收或取消后父任务方可验收。
 - **定时派发与前置依赖**：新建任务可配置一次性定时派发与前置任务；若前置未验收或负责人已暂停，系统将在条件满足时自动入队。
-- **任务评论与 `@` 联动**：评论支持回复与 `@` 成员；`@` 真人发送站内通知（可选发邮件），`@` Agent 自动排队在同线程回复并计入其预算。
+- **任务评论、实时 `@` 补全与图片附件**：评论支持楼层回复、输入过程中实时 `@` 成员自动补全（兼容中文输入法与 `↑↓`/`Enter`/`Tab`/`Esc` 快捷键）；支持按钮上传、剪贴板 `⌘/Ctrl + V` 粘贴截图与拖拽上传图片（PNG/JPG/GIF/WebP，单张 ≤ 8 MB、单条最多 6 张，支持大图灯箱预览）；`@` 真人发送站内通知（可选发邮件），`@` Agent 自动排队在同线程回复，并将评论附带图片自动以只读副本挂载到执行目录 `.office-inputs/comment-images/` 供 Agent 直接读取查验。
 - **项目与日历**：项目页汇总各项目完成率、团队月历与当日安排，支持真人与 Agent 联合负责同一任务。
 
 ---
@@ -136,14 +136,14 @@ OFFICE_SMTP_PASS="你的 SMTP 授权码"
 
 - **原子化级联安全删除**：小队、Skills、MCP 服务、任务标签与自定义属性均支持在界面中确认删除，后端在单事务内自动解绑员工/任务/预算/区域关联引用并写入审计记录。
 - **Skills 市场与手动导入**：在 **「AI 团队 → Skills」** 支持从 [Anthropic Skills](https://github.com/anthropics/skills)、[OpenAI Plugins](https://github.com/openai/plugins)、[Vercel Agent Skills](https://github.com/vercel-labs/agent-skills)、[skills.sh](https://skills.sh) 与 [SkillsMP](https://skillsmp.com) 固定 Git Commit 下载完整技能包（含配套脚本与参考文档，存于 `OFFICE_DATA_DIR/skill-packages/`），也支持上传 `SKILL.md` 或直接粘贴正文。
-- **MCP 工具接入**：在 **「设置 → 连接与扩展 → MCP」** 添加 Streamable HTTP（HTTPS 或回环 HTTP，Bearer 鉴权通过 `OFFICE_MCP_*` 环境变量引用）或本机 stdio 服务，按工具名白名单授权给 Codex / Pi（需支持 `builtin:mcp`）。
+- **MCP 工具接入与受控远端部署**：在 **「设置 → 连接与扩展 → MCP」** 添加 Streamable HTTP（HTTPS 或回环 HTTP，Bearer 鉴权通过 `OFFICE_MCP_*` 环境变量引用）或本机 stdio 服务，按工具名白名单授权给 Codex / Pi / Antigravity（支持 8 位短前缀适配 64 字符工具名上限）。仓库内置 [Docker 远端部署 MCP 工具](docs/DOCKER_DEPLOY_MCP.md)（`tools/docker-deploy-mcp.mjs`），可单独授权给运维类 Agent，在凭据不进提示词的前提下完成镜像构建、远端 Docker Compose 启动与 HTTP 冒烟核验。
 - **GitHub 工作区授权**：在 **「设置 → 集成 → GitHub」** 绑定本机 `gh` 登录并按仓库与操作细粒度授权，智能体可在权限设置中进一步缩小范围，所有仓库读写、Issue 与 PR 操作均写入审计日志。详见 [GitHub 接入与权限说明](docs/GITHUB_INTEGRATION.md)。
 
 ---
 
-### 飞书 Agent 通讯身份
+### 集成中心与飞书 Agent 通讯身份
 
-在 **设置 → 集成 → 飞书** 为每个 Agent 绑定独立的企业自建应用机器人，支持私聊、指定群内 @、创建/执行/查询任务、评论与结果回传。采用长连接，无需公网回调地址；默认只创建待办，执行仍遵循 Agent 权限。管理员需配置应用凭据、允许的飞书用户与群聊，并在飞书发布应用。详见 [完整接入与使用指南](docs/FEISHU_INTEGRATION.md)。
+在 **「设置 → 连接与扩展 → 集成」** 提供可扩展的集成目录（含飞书、GitHub 及后续钉钉/企业微信/微信扩展位）。进入 **飞书** 详情页可为每个 Agent 绑定独立的企业自建应用机器人，支持私聊、指定群内 `@`、创建/执行/查询任务、评论回传，以及独立的 **「主动推送对话发言」** 与 **「主动推送任务动态」** 开关（含评论附带图片提示）。采用长连接，无需公网回调地址；默认只创建待办，执行仍遵循 Agent 权限。详见 [完整接入与使用指南](docs/FEISHU_INTEGRATION.md)。
 
 ## 运行器发现与远程机器采集
 
@@ -194,6 +194,7 @@ HTTP 操作 → SQLite 原子事务（业务状态、3D 布局与审计事件）
 - `public/`：Symbio 工作台前端（Three.js 3D 办公室引擎、磁吸自建空间交互、A\* 寻路、看板/项目/设置界面）
 - `apogee/`：产品介绍、交互演示与使用说明主页（React + Vite + Tailwind + 复用真实 Three.js 3D 引擎）
 - `collector/`：独立跨主机采集与只读查询 CLI（`symbio` / `symbio-agent-collector`）
+- `tools/`：平台可挂载的受控本机 MCP 工具（如 `docker-deploy-mcp.mjs` 远端 Docker 部署服务）
 - `test/`：Node 原生测试套件
 
 ### 构建与测试
