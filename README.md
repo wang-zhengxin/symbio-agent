@@ -1,26 +1,41 @@
-# Symbio Agent · 人机共生多智能体协作工作台
+<div align="center">
 
-[在线产品主页与 3D 交互演示](https://wang-zhengxin.github.io/symbio-agent/) · [English](README.en.md) · [部署与运维手册](docs/DEPLOYMENT.md) · [运行器接入指南](docs/AGENT_ONBOARDING.md) · [Docker 部署 MCP](docs/DOCKER_DEPLOY_MCP.md) · [远程采集客户端](docs/REMOTE_COLLECTOR_GUIDE.md) · [GitHub 授权说明](docs/GITHUB_INTEGRATION.md) · [飞书接入指南](docs/FEISHU_INTEGRATION.md)
+# Symbio Agent
 
-**Symbio Agent** 是一套本地优先（Local-First）的多 Agent 与真人协同办公工作台。它将真人成员与 Codex、Pi 等 AI 智能体汇聚在同一座可交互的 **3D 数字办公室** 中，统一管理空间建造、工位分配、小队组织、Skills、MCP 工具、任务流转、会议讨论、项目文件验收与三级 Token 预算。所有状态与执行事件持久化于本地 SQLite，并通过 SSE 实时同步到浏览器。
+**人机共生 · 本地优先的多智能体协作工作台与 3D 数字办公室**
+
+[![Live Demo](https://img.shields.io/badge/Live_Demo-3D_Office-284d37?style=flat-square)](https://wang-zhengxin.github.io/symbio-agent/)
+[![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A522.13-339933?style=flat-square&logo=node.js&logoColor=white)](package.json)
+[![Storage](https://img.shields.io/badge/Storage-Local_SQLite-003B57?style=flat-square&logo=sqlite&logoColor=white)](src/store.js)
+[![3D Engine](https://img.shields.io/badge/3D_Engine-Three.js-111111?style=flat-square&logo=threedotjs&logoColor=white)](public/office-scene.js)
+[![MCP](https://img.shields.io/badge/Protocol-MCP_%26_ACP-4A6B57?style=flat-square)](docs/DOCKER_DEPLOY_MCP.md)
+
+[在线 3D 交互演示](https://wang-zhengxin.github.io/symbio-agent/) · [English](README.en.md) · [快速开始](#快速开始) · [核心功能](#核心功能) · [系统架构](#系统架构) · [文档中心](#文档中心)
+
+</div>
 
 ---
 
-## 核心亮点
+**Symbio Agent** 是一套本地优先（Local-First）的多 Agent 与真人协同办公平台。它将真人成员与 Codex、Pi、Antigravity、Claude Code、OpenCode、WorkBuddy、DeepSeek 等 AI 智能体汇聚在同一座可交互的 **3D 数字办公室** 中，统一管理空间建造、工位分配、小队编排、Skills、MCP 工具、任务流转、富媒体评论、飞书/GitHub 集成、项目文件三方验收与三级 Token 预算。所有业务状态与执行事件均原子化持久化于本地 SQLite，并通过 SSE 实时同步至浏览器。
 
-- **3D 数字办公室与从零自建空间**：既支持在默认户型上扩建工位与自由增设隔墙/家具，也支持切换至 **「从零自建空间」**（`24m × 20m` 建筑蓝图），按 **画正交墙与门洞（近距离磁吸无缝转角）→ 铺多材质地板（或一键按墙体铺满）→ 放工位、功能区与摆件** 三步搭建专属办公室，并自动启用 2D A\* 避障穿门寻路、24 小时实时光影与独立随机错峰休息调度。
-- **多运行器自动发现与异机采集**：内置本机扫描与独立采集客户端 `symbio`（`symbio-agent-collector`），自动识别 Codex、Pi、Claude Code、Gemini CLI、OpenCode、Aider、Cursor Agent、Copilot CLI、Qwen Code、Kiro CLI、OpenClaw、WorkBuddy、Antigravity 等运行器；运行器接入与员工建档解耦，支持多人复用同一运行器。
-- **全周期组织与能力治理**：支持真人/Agent 混合小队、在线目录一键下载 Skills 或导入 `SKILL.md`、Streamable HTTP / stdio 协议 MCP 白名单、GitHub 仓库级工具授权；小队、技能、MCP、标签与自定义属性均支持原子化级联安全删除并记录操作审计。
-- **任务流转、多人会议与三方对比验收**：任务支持看板/列表/表格三视图、一次性定时派发、子任务拆分与 `@` 提及讨论；支持双人交流与三人以上自动转入会议室多轮发言；项目公共工作区支持开工基线、当前版本与本次交付的三方对比发布及冲突拦截。
-- **三级 Token 预算与安全沙箱**：按公司、小队、员工三级预留与扣减 Token 额度，执行前准入控制防超支；默认仅监听 `127.0.0.1` 回环地址，支持管理员/普通成员双角色权限隔离与只读/工作目录沙箱约束。
+## 核心能力全景
+
+| 维度 | 核心能力 |
+| --- | --- |
+| **3D 数字办公室** | 实时 3D 员工状态联动、24 小时自然光影、独立错峰休息调度；支持默认户型扩展与 **24m × 20m 从零自建空间**（磁吸无缝墙角、开门洞、一键铺地板、2D A\* 避障寻路） |
+| **多运行器调度** | 支持 7 种本机托管运行器（Codex / Pi / Antigravity / Claude Code / OpenCode / WorkBuddy / DeepSeek）与 13 类 CLI 自动发现，附带跨主机采集 CLI `symbio` |
+| **任务与富媒体协作** | 看板 / 列表 / 表格三视图（CSV 导出）、定时与依赖派发、子任务拆解；评论支持输入过程实时 `@` 补全、按钮/粘贴/拖拽上传图片与大图灯箱预览，图片自动挂载供 Agent 查看 |
+| **集成与受控 MCP** | 可扩展集成中心（飞书每 Agent 独立机器人 + 主动推送开关、GitHub 仓库级细粒度授权）；支持 Streamable HTTP / stdio MCP 白名单，内置 **Docker 远端部署 MCP** |
+| **交付验收与预算** | 隔离任务工作区、项目公共空间（`.office-inputs/` 快照 + `deliverables/` 三方对比发布与冲突拦截）、公司 / 小队 / 员工三级 Token 预留与操作审计 |
+| **本地优先与安全** | 默认仅监听 `127.0.0.1` 回环地址、管理员/普通成员双角色权限隔离、只读与工作目录沙箱、敏感凭据加密存储且不进提示词 |
 
 ---
 
 ## 快速开始
 
-### 环境要求与启动
+### 1. 安装与启动
 
-需要 **Node.js 22.13** 或更高版本。安装依赖、构建产品说明主页并启动本机工作台：
+需要 **Node.js 22.13** 或更高版本：
 
 ```sh
 npm install
@@ -29,19 +44,23 @@ npm start
 
 启动后即可访问：
 
-- **产品介绍与交互说明页**：`http://127.0.0.1:4317/`（源码位于 `apogee/`，开发调试可运行 `npm run dev`，单独构建可运行 `npm run build`）
-- **Symbio 本机工作台**：`http://127.0.0.1:4317/office`
+| 入口 | 地址 | 说明 |
+| --- | --- | --- |
+| **Symbio 本机工作台** | `http://127.0.0.1:4317/office` | 3D 办公室、任务协作、团队治理与系统设置 |
+| **产品说明与 3D 演示页** | `http://127.0.0.1:4317/` | 源码位于 `apogee/`（开发调试 `npm run dev`，单独构建 `npm run build`） |
 
-首次打开工作台将引导创建首位管理员，并自动初始化默认研发小队、交付核对技能与初始员工档案。
+首次进入工作台将引导注册首位管理员，并自动初始化默认研发小队、岗位规范 Skills 与初始员工档案。
 
-### 账号注册、邮箱验证与 SMTP 配置
+### 2. 账号邮箱与环境变量
 
-首位管理员及后续新成员均通过邮箱验证码注册：
+<details>
+<summary>展开查看：邮箱验证码 / SMTP 配置说明</summary>
 
-- 成员在登录页点击 **「注册账号」** 提交申请，管理员在 **「设置 → 工作区管理 → 账号与权限」** 审批启用、调整角色或停用账号；尚未绑定邮箱的旧账号登录后需先完成邮箱验证。
-- 用户可在 **「设置 → 通知」** 开启或关闭评论 `@` 邮件提醒（默认关闭）；站内收件箱始终同步接收 `@` 通知。
+首位管理员及后续新成员均通过邮箱验证码完成注册与绑定：
+- 成员在登录页点击 **「注册账号」** 提交申请，管理员在 **「设置 → 工作区管理 → 账号与权限」** 审批启用、调整角色或停用账号。
+- 用户可在 **「设置 → 通知」** 自主开启评论 `@` 邮件提醒（默认关闭；站内收件箱始终实时同步）。
 
-在项目根目录创建 `.env`（或在进程环境变量中设置）配置 SMTP 后重启 `npm start`：
+在仓库根目录创建 `.env`（或通过环境变量注入）配置 SMTP 后重启 `npm start`：
 
 ```dotenv
 OFFICE_SMTP_HOST=smtp.example.com
@@ -51,156 +70,122 @@ OFFICE_SMTP_USER=workspace@example.com
 OFFICE_SMTP_PASS="你的 SMTP 授权码"
 ```
 
-默认使用 587 端口（STARTTLS）；465 端口自动启用隐式 TLS，其他端口可通过 `OFFICE_SMTP_SECURE=1` 开启直接 TLS；免认证内网中继可省略用户名与密码。验证码 10 分钟内有效，同一邮箱发送冷却 60 秒。
+> 默认 587 端口使用 STARTTLS，465 端口自动启用隐式 TLS，其他端口可通过 `OFFICE_SMTP_SECURE=1` 开启直接 TLS；免认证内网中继可省略用户名与密码。验证码 10 分钟内有效，同邮箱冷却 60 秒。
 
-### 常用环境变量
+</details>
+
+<details>
+<summary>展开查看：常用环境变量速查表</summary>
 
 | 环境变量 | 默认值 | 用途 |
 | --- | --- | --- |
 | `OFFICE_PORT` | `4317` | 本机 HTTP 端口（仅监听 IPv4 回环地址） |
-| `OFFICE_DATA_DIR` | 项目根目录 `data/` | SQLite 数据库、技能包、项目公共工作区与执行目录 |
-| `OFFICE_CONCURRENCY` | 使用「运行时」设置（初始 `3`） | 覆盖工作台最大并发执行数 |
+| `OFFICE_DATA_DIR` | 项目根目录 `data/` | SQLite 数据库、技能包、评论图片、项目公共工作区与执行目录 |
+| `OFFICE_CONCURRENCY` | 「运行时」设置（初始 `3`） | 覆盖工作台最大并发执行数 |
 | `OFFICE_CODEX_BIN` | `codex` | Codex CLI 可执行路径 |
 | `OFFICE_PI_BIN` | `pi` | Pi CLI 可执行路径 |
 | `OFFICE_PI_PROVIDER_EXTENSION` | 未设置 | 可选，受信任的 Pi 模型提供商扩展绝对路径 |
-| `OFFICE_COLLECTOR_PORT` | `OFFICE_PORT + 1`（默认 `4318`） | 独立远程采集监听端口，设为 `0` 可关闭 |
-| `OFFICE_COLLECTOR_HOST` | `127.0.0.1` | 采集端口监听地址 |
+| `OFFICE_ANTIGRAVITY_BIN` | `agy` | Antigravity CLI 可执行路径 |
+| `OFFICE_ANTIGRAVITY_PROXY` | 未设置 | 可选，仅透传给 Antigravity 子进程的代理地址 |
+| `OFFICE_COLLECTOR_PORT` | `OFFICE_PORT + 1`（默认 `4318`） | 独立远程采集监听端口，设为 `0` 关闭 |
+| `OFFICE_COLLECTOR_HOST` | `127.0.0.1` | 远程采集端口监听地址 |
 
-> 同一数据目录仅运行一个服务实例。后台常驻、反向代理、升级及备份恢复请见 [部署与运维手册](docs/DEPLOYMENT.md)。
+> 同一数据目录仅运行一个服务实例。后台常驻、反向代理、升级及备份恢复见 [部署与运维手册](docs/DEPLOYMENT.md)。
 
----
-
-## 3D 数字办公室与从零自建空间
-
-### 1. 实时 3D 办公场景（`数字办公室 → 办公室`）
-
-- **人物形象与状态联动**：内置 8 套 3D 角色外观（建档/编辑时可实时 3D 预览动作），角色位置与姿态实时同步任务执行、思考、审批、双人交流与多人会议状态。
-- **固定功能席位**：前台固定在接待位，当前管理员绑定的真人老板固定在独立行政办公桌。
-- **24 小时自然光影**：自动随当前时区实时演化清晨、上午、正午、黄昏、傍晚、深夜光照，也可点击工具栏光影按钮一键切换预览不同时段氛围。
-- **独立随机错峰休息**：每位空闲员工拥有各自独立的随机休息计时（连续空闲 30–60 分钟后自动寻找空置休息座位小憩 5–10 分钟，再自行回到工位），避免所有角色同步扎堆起身；一旦收到新任务或会议邀请立即中断休息返回工作。
-- **大屏模式与平面视图**：支持从任务页或项目看板进入全屏 3D 大屏模式，点击任意角色在右侧抽屉查看状态与关联任务；也可切换平面视图查看已发布区域布局。
-
-### 2. 自由布置与从零自建空间（`空间与工位 → 自由布置`）
-
-在 **「空间与工位 → 自由布置」** 中，提供 **「默认户型扩展」** 与 **「从零自建空间」** 两种建造模式，保存后原子化写入 SQLite 并实时同步至办公室、空间布局与工位管理：
-
-1. **第一步 · 绘制墙面（支持先于地板绘制）**
-   - 在 `24m × 20m`（`0.5m` 网格）空白蓝图上拉线绘制正交外墙/隔墙，支持 4 种墙面色板（灰绿 / 岩蓝 / 暖米 / 雾紫）。
-   - **近距离磁吸与无缝转角**：起笔或拖拽终点靠近已有墙角/墙面（`≤ 0.85m`）或远处转角轴线（`≤ 0.72m`）时，自动磁吸对齐并高亮绿色/青色目标圆环、信标立柱与对齐虚线；L 型与 T 型转角在墙身、白色顶帽与深色踢脚线三层自动无缝融合，彻底消除拐角缝隙；按住 `Alt`（Mac 为 `Option`）可临时关闭磁吸。
-   - **开门洞与拆墙**：点击墙面即可切开 `1.4m` 带过梁门框的可通行门洞（也支持在右侧属性面板一键「居中开门洞」或封堵门洞），2D A\* 寻路自动绕开墙体并穿过门洞。
-2. **第二步 · 铺设地板与地毯**
-   - 支持拖拽矩形拼接多块地板，提供 **编织地毯 / 暖橡木 / 浅灰石 / 灰绿砖** 4 种程序化纹理材质，边缘自动吸附墙角与相邻地板，可随时选中切换材质或拆除（有家具承载时受保护防误删）。
-   - 提供 **「✨ 按墙体外框一键铺满地板」** 快捷按钮，画完外墙后一键生成贴合外框的地板。
-   - 支持在地板上铺设 4 色区域地毯（暖沙 / 苔绿 / 雾蓝 / 陶土），不阻挡角色行走与家具摆放。
-3. **第三步 · 摆放工位、功能区与摆件**
-   - 家具与地毯必须放置在已铺设的地板之上，具备实时绿/红碰撞预览与 2D A\* 动态避障。
-   - **可入座工位**：`工位桌椅`（自动分配 `D-01..` 编号，入座后受保护不可删除但可移动与旋转）。
-   - **4 种功能区核心设施**：`老板办公桌`、`前台接待台`、`会议长桌`（6 席）、`休息长桌`（6 席）——在自建空间中摆放后，管理员、前台、多人会议与错峰休息角色会自动入座对应功能区。
-   - **8 种办公摆件**：绿植盆栽、木质书架、磨砂隔断、休闲圆桌、双人沙发、移动白板、AI 机柜、迷你咖啡台。
-   - **常用快捷键**：`R` 旋转 90° · `Delete / Backspace` 删除选中项 · `⌘/Ctrl + Z` 撤销 · `⌘/Ctrl + Shift + Z` 重做 · `Esc` 退出当前工具 · 按住 `Alt` 临时关闭磁吸。
+</details>
 
 ---
 
-## 工作空间导航与任务流转
+## 核心功能
 
-侧栏按使用场景组织（普通成员仅显示授权页面），右上角头像菜单支持键盘方向键与 `Esc` 快速操作，全局按 `⌘/Ctrl + K` 随时搜索项目、任务编号与员工：
+### 1. 3D 数字办公室与从零自建空间
 
-| 分组 | 入口 | 用途 |
-| --- | --- | --- |
-| 快捷入口 | 搜索、新建任务、收件箱、我的任务、聊天 | 检索内容、处理 `@` 通知、个人任务与多轮会议讨论 |
-| 工作 | 任务、项目、定时任务 | 看板/列表/表格任务管理、项目进度日历与一次性定时派发 |
-| AI 团队 | 智能体、小队、Skills、运行时、发现与接入 | 员工建档授权、小队编排、技能库、并发策略与运行器接入 |
-| 数字办公室 | 办公室、空间与工位 | 3D 实景监控、空间区域配置、自由布置/自建空间与工位总览 |
-| 底部入口 | 统计、设置、帮助中心 | 三级 Token 预算账本、系统三栏设置与使用指南 |
+- **实时 3D 办公场景**（`数字办公室 → 办公室`）
+  - 内置 8 套 3D 角色外观（建档/编辑时可实时预览动作），实时映射任务执行、思考、待验收、双人交流与多人会议状态。
+  - **24 小时自然光影**：按时区平滑演化清晨至深夜光照，支持工具栏一键预览各时段光影。
+  - **独立随机错峰休息**：空闲员工拥有各自独立的休息计时（空闲 30–60 分钟后自动前往空置休息席小憩 5–10 分钟），收到任务或会议邀请立即中断休息返回工作。
+  - **大屏模式与平面视图**：支持全屏 3D 大屏监控与右侧抽屉联动，也可切换平面区域视图。
+- **自由布置与从零自建空间**（`空间与工位 → 自由布置`）
 
-### 任务、项目与讨论
-
-- **多视图任务面板**：支持看板、列表（可折叠状态组）与表格（支持状态分组、列显隐、搜索及勾选/筛选结果 CSV 导出）三种视图并记忆偏好；子任务归属父任务详情管理，全部子任务验收或取消后父任务方可验收。
-- **定时派发与前置依赖**：新建任务可配置一次性定时派发与前置任务；若前置未验收或负责人已暂停，系统将在条件满足时自动入队。
-- **任务评论、实时 `@` 补全与图片附件**：评论支持楼层回复、输入过程中实时 `@` 成员自动补全（兼容中文输入法与 `↑↓`/`Enter`/`Tab`/`Esc` 快捷键）；支持按钮上传、剪贴板 `⌘/Ctrl + V` 粘贴截图与拖拽上传图片（PNG/JPG/GIF/WebP，单张 ≤ 8 MB、单条最多 6 张，支持大图灯箱预览）；`@` 真人发送站内通知（可选发邮件），`@` Agent 自动排队在同线程回复，并将评论附带图片自动以只读副本挂载到执行目录 `.office-inputs/comment-images/` 供 Agent 直接读取查验。
-- **项目与日历**：项目页汇总各项目完成率、团队月历与当日安排，支持真人与 Agent 联合负责同一任务。
-
----
-
-## 工作区设置与组织治理
-
-设置采用 **「主导航 → 设置分类 → 内容」** 三栏布局，并保持全系统一致的暖石磨砂视觉规范：
-
-| 分类 | 页面 |
+| 建造步骤 | 能力说明 |
 | --- | --- |
-| 个人设置 | 个人资料、偏好设置（外观 / 默认任务视图 / 时区）、通知 |
-| 工作区管理 | 常规（名称 / 任务前缀 / 注入上下文）、成员、账号与权限 |
-| 任务配置 | 任务状态、标签、属性（文本 / 数字 / 单选） |
-| 连接与扩展 | 集成（GitHub、飞书）、MCP |
-| 系统记录 | 操作记录（保留最近 100 条关键管理审计日志） |
+| **① 绘制正交墙与门洞** | 在 `24m × 20m`（`0.5m` 网格）空白蓝图上先画外墙与隔墙（4 色板）；靠近已有墙角（`≤ 0.85m`）或远处轴线（`≤ 0.72m`）自动磁吸并三层无缝合角（按住 `Alt` 临时关闭）；点击墙面切开 `1.4m` 可通行门洞，2D A\* 寻路自动穿门避障 |
+| **② 铺设地板与区域地毯** | 拖拽矩形铺设 4 种程序化纹理材质地板（编织地毯 / 暖橡木 / 浅灰石 / 灰绿砖），支持 **「一键按墙体外框铺满地板」** 与 4 色区域地毯 |
+| **③ 摆放工位与功能设施** | 实时绿/红碰撞预览；支持 `工位桌椅`（自动编号 `D-01..`，入座防误删）、4 种功能区核心设施（老板办公桌、前台接待台、6 席会议长桌、6 席休息长桌）与 8 种办公摆件 |
 
-- **原子化级联安全删除**：小队、Skills、MCP 服务、任务标签与自定义属性均支持在界面中确认删除，后端在单事务内自动解绑员工/任务/预算/区域关联引用并写入审计记录。
-- **Skills 市场与手动导入**：在 **「AI 团队 → Skills」** 支持从 [Anthropic Skills](https://github.com/anthropics/skills)、[OpenAI Plugins](https://github.com/openai/plugins)、[Vercel Agent Skills](https://github.com/vercel-labs/agent-skills)、[skills.sh](https://skills.sh) 与 [SkillsMP](https://skillsmp.com) 固定 Git Commit 下载完整技能包（含配套脚本与参考文档，存于 `OFFICE_DATA_DIR/skill-packages/`），也支持上传 `SKILL.md` 或直接粘贴正文。
-- **MCP 工具接入与受控远端部署**：在 **「设置 → 连接与扩展 → MCP」** 添加 Streamable HTTP（HTTPS 或回环 HTTP，Bearer 鉴权通过 `OFFICE_MCP_*` 环境变量引用）或本机 stdio 服务，按工具名白名单授权给 Codex / Pi / Antigravity（支持 8 位短前缀适配 64 字符工具名上限）。仓库内置 [Docker 远端部署 MCP 工具](docs/DOCKER_DEPLOY_MCP.md)（`tools/docker-deploy-mcp.mjs`），可单独授权给运维类 Agent，在凭据不进提示词的前提下完成镜像构建、远端 Docker Compose 启动与 HTTP 冒烟核验。
-- **GitHub 工作区授权**：在 **「设置 → 集成 → GitHub」** 绑定本机 `gh` 登录并按仓库与操作细粒度授权，智能体可在权限设置中进一步缩小范围，所有仓库读写、Issue 与 PR 操作均写入审计日志。详见 [GitHub 接入与权限说明](docs/GITHUB_INTEGRATION.md)。
+> **常用快捷键**：`R` 旋转 90° · `Delete / Backspace` 删除 · `⌘/Ctrl + Z` 撤销 · `⌘/Ctrl + Shift + Z` 重做 · `Esc` 退出工具 · 按住 `Alt` 临时关闭磁吸。
+
+### 2. 多运行器发现、托管执行与异机采集
+
+- **本机自动发现**：默认每 10 秒扫描本机 PATH、常用安装目录与进程，识别 Codex、Pi、Antigravity、Claude Code、Gemini CLI、OpenCode、Aider、Cursor Agent、Copilot CLI、Qwen Code、Kiro CLI、OpenClaw、WorkBuddy 共 13 类运行器。接入与员工建档解耦，同一运行器可被多位员工复用。
+- **本机托管可执行运行器**：支持直接派发 **Codex、Pi、Antigravity（`agy acp`）、Claude Code、OpenCode、WorkBuddy（CodeBuddy CLI）、DeepSeek Harness**，以及免消耗 Token 的 **演示运行器**。详细凭据、权限与代理配置见 [运行器执行配置](docs/MANAGED_RUNTIMES.md)、[Antigravity 接入指南](docs/ANTIGRAVITY_RUNTIME.md) 与 [运行器接入指南](docs/AGENT_ONBOARDING.md)。
+- **跨主机采集客户端（`symbio`）**：通过 `npm install -g symbio-agent-collector@0.2.0` 与一次性配对码接入远程机器，支持远程运行器采集与只读任务查询（`symbio tasks list` / `symbio status --json`）。详见 [远程机器接入指南](docs/REMOTE_COLLECTOR_GUIDE.md) 与 [CLI 说明](collector/README.md)。
+
+### 3. 任务流转、富媒体评论与多人会议
+
+- **多视图任务管理**：看板、可折叠分组列表与表格三视图并自动记忆偏好，支持快速搜索、状态分组、列显隐及筛选结果 CSV 导出；支持一次性定时派发、前置依赖拦截与子任务拆解（全部子任务验收或取消后父任务方可验收）。
+- **富媒体评论与实时 `@` 联动**：
+  - **输入过程实时 `@` 补全**：在评论框内直接键入 `@`（兼容全角 `＠` 与中文输入法）即时弹出成员候选浮层，支持 `↑`/`↓`/`Enter`/`Tab`/`Esc` 快捷键与鼠标点选，并同步维护已提及标签。
+  - **评论图片附件**：支持点击按钮上传、剪贴板 `⌘/Ctrl + V` 粘贴截图与拖拽上传（PNG / JPG / GIF / WebP，单张 ≤ 8 MB、单条最多 6 张，支持仅发图片与大图灯箱预览）；当评论触发 Agent 执行或回复时，附件图片会自动以只读副本挂载至 `.office-inputs/comment-images/`，Agent 可直接读取查验。
+  - **`@` 通知与协同**：`@` 真人发送站内收件箱通知（可选邮件提醒），`@` Agent 自动入队在同线程回复并计入其预算。
+- **双人交流与多人会议**：在 **「聊天」** 选择 2 名员工发起对话，加入第 3 人自动转入会议室多轮发言并可一键转派后续任务。
+
+### 4. 集成中心、Skills 与受控 MCP（含远端 Docker 部署）
+
+| 扩展能力 | 入口与说明 |
+| --- | --- |
+| **可扩展集成中心** | **设置 → 集成**：统一管理已接入与待扩展通道（飞书、GitHub 及后续钉钉/企业微信/微信扩展位） |
+| **飞书通讯身份** | 为每个 Agent 绑定独立企业自建机器人（长连接，无需公网回调）；支持私聊/群内 `@` 创建执行任务、评论回传（含图片提示），并提供每机器人独立的 **「主动推送对话发言」** 与 **「主动推送任务动态」** 开关 → [飞书接入指南](docs/FEISHU_INTEGRATION.md) |
+| **GitHub 仓库授权** | 绑定本机 `gh` 登录，按仓库与操作细粒度授权，员工可在权限内进一步收窄，全量操作记入审计 → [GitHub 权限说明](docs/GITHUB_INTEGRATION.md) |
+| **Skills 技能市场** | 支持从 Anthropic Skills、OpenAI Plugins、Vercel Agent Skills、skills.sh、SkillsMP 按固定 Git Commit 下载完整技能包，或上传/粘贴 `SKILL.md` |
+| **MCP 工具白名单** | 支持 Streamable HTTP（`OFFICE_MCP_*` 环境变量鉴权）与本机 stdio 服务，按工具名白名单授权给 Codex / Pi / Antigravity（8 位短前缀适配 64 字符工具名上限，兼容 `call_mcp_tool`） |
+| **Docker 远端部署 MCP** | 仓库内置 [tools/docker-deploy-mcp.mjs](tools/docker-deploy-mcp.mjs)，可单独授权给运维 Agent；凭据隔离在 `0600` 权限且已 gitignore 的 `data/deploy-targets.json`，实现原样暂存产物、远端 Docker Compose 构建启动与 HTTP 冒烟核验 → [Docker 部署 MCP 指南](docs/DOCKER_DEPLOY_MCP.md) |
+
+> 小队、Skills、MCP 服务、任务标签与自定义属性均支持单事务原子化级联安全删除并记录操作审计。
+
+### 5. 项目公共工作区、三方验收与三级预算
+
+- **隔离沙箱与三方对比交付**：每次执行运行在独立目录 `data/workspaces/<run-id>`；派单时自动快照项目文件与前置依赖到只读目录 `.office-inputs/`；交付物写入 `deliverables/` 后进入 **「待发布」**，支持 **开工基线 / 当前版本 / 本次交付** 三方差异对比与并发冲突拦截（单文件 ≤ 16 MiB，单项目当前版本合计 ≤ 100 文件 / 128 MiB）。
+- **人事、财务与三级 Token 预算**：支持人事 Agent（只读，可招聘默认只读新员工）与财务 Agent（查询账本并在总额内调整额度）；执行前按 **公司 → 小队 → 员工** 三级预留 Token 额度，结束后按实际用量扣减并释放余量。
 
 ---
 
-### 集成中心与飞书 Agent 通讯身份
+## 系统架构
 
-在 **「设置 → 连接与扩展 → 集成」** 提供可扩展的集成目录（含飞书、GitHub 及后续钉钉/企业微信/微信扩展位）。进入 **飞书** 详情页可为每个 Agent 绑定独立的企业自建应用机器人，支持私聊、指定群内 `@`、创建/执行/查询任务、评论回传，以及独立的 **「主动推送对话发言」** 与 **「主动推送任务动态」** 开关（含评论附带图片提示）。采用长连接，无需公网回调地址；默认只创建待办，执行仍遵循 Agent 权限。详见 [完整接入与使用指南](docs/FEISHU_INTEGRATION.md)。
+```mermaid
+flowchart LR
+  UI["浏览器工作台 / 3D 办公室 (public/)"]
+  API["HTTP & SSE 服务 (src/server.js)"]
+  DB["本地 SQLite 事务存储 (src/store.js)"]
+  SCHED["任务调度队列 (src/scheduler.js)"]
+  RUN["本机托管运行器 (Codex / Pi / Antigravity / Claude / OpenCode / WorkBuddy / DeepSeek)"]
+  EXT["外部扩展 (飞书长连接 / GitHub / MCP / 远端 Docker)"]
 
-## 运行器发现与远程机器采集
-
-### 本机自动发现
-
-在 **「发现与接入」** 默认每 10 秒扫描本机 PATH、常用安装目录与可见进程（可在「运行时」调整间隔或改为手动），支持识别 Codex、Pi、Claude Code、Gemini CLI、OpenCode、Aider、Cursor Agent、Copilot CLI、Qwen Code、Kiro CLI、OpenClaw、WorkBuddy、Antigravity。
-
-新发现来源处于 **「待接入」**，管理员点击 **「接入运行器」** 后进入公司资源池，再在 **「智能体」** 创建员工并绑定，同一运行器可服务多位不同岗位的员工。平台可派发给服务端本机的 Codex、Pi、Antigravity、Claude Code、OpenCode、WorkBuddy 的 CodeBuddy CLI 和 DeepSeek Harness。远程采集来源用于观察。各运行器的凭据和工具范围见 [运行器执行配置](docs/MANAGED_RUNTIMES.md)。详见 [运行器接入与智能体绑定指南](docs/AGENT_ONBOARDING.md)。
-
-### 跨主机采集客户端（`symbio`）
-
-在 **「发现与接入 → 采集机器」** 安装客户端（要求 Node.js 22.13+）：
-
-```sh
-npm install -g symbio-agent-collector@0.2.0
-symbio help
+  UI -- "HTTP 操作 / 图片上传" --> API
+  API -- "原子事务" --> DB
+  DB -- "SSE 增量推送" --> UI
+  DB -- "run.queued" --> SCHED
+  SCHED -- "隔离工作目录 + .office-inputs" --> RUN
+  RUN -- "受控网关与白名单工具" --> EXT
+  RUN -- "统一事件与 Token 用量" --> DB
 ```
 
-1. 如服务端仅监听本机回环地址，先在目标机器建立 SSH 隧道：`ssh -N -L 4318:127.0.0.1:4318 user@office-host`。
-2. 在工作台点击 **「接入新机器」** 生成登录命令，并在目标主机执行 `symbio login '<采集基础地址>' --run` 输入一次性配对码（10 分钟有效，凭据保存在 `~/.agent-office/collector.json`）。
-3. 常用命令：`symbio run`、`symbio status --json`、`symbio tasks list --status in_progress`、`symbio tasks show AG-12 --json`、`symbio agents list`、`symbio logout`。
-4. **安全删除机器**：客户端离线且无员工绑定/活跃任务后可从机器表删除，保留历史任务与审计日志。
+### 目录结构
 
-> 远程客户端当前支持运行器发现采集与只读任务查询，尚不支持远程任务派发。完整教程见 [远程机器接入与客户端使用指南](docs/REMOTE_COLLECTOR_GUIDE.md) 与 [CLI 说明](collector/README.md)。
+| 目录 | 说明 |
+| --- | --- |
+| `src/` | Node.js ESM 服务端（HTTP/SSE、SQLite、任务调度、评论图片、运行器适配、3D 布局持久化、GitHub / 飞书 / MCP / Skills / 采集模块） |
+| `public/` | Symbio 工作台前端（Three.js 3D 办公室、磁吸自建空间、A\* 寻路、看板/项目/评论富媒体/设置界面） |
+| `apogee/` | 产品官网、3D 交互样板与使用说明主页（React + Vite + Tailwind，复用真实 Three.js 引擎） |
+| `collector/` | 独立跨主机采集与只读查询 CLI（`symbio` / `symbio-agent-collector`） |
+| `tools/` | 平台可挂载的受控本机 MCP 工具（如 `docker-deploy-mcp.mjs`） |
+| `docs/` | 部署、运行器接入、集成与安全专题文档 |
+| `test/` | Node 原生测试套件 |
 
----
-
-## 执行沙箱、公共工作区交付与财务预算
-
-- **隔离执行目录与演示模式**：每次任务执行在 `data/workspaces/<run-id>` 中独立运行；可为测试员工选择 **「演示运行器」** 在不消耗真实 Token 的情况下跑通全流程。
-- **项目公共工作区与三方对比发布**：项目文件存放于 `OFFICE_DATA_DIR/project-space/`（单文件 ≤ 16 MiB，单项目当前版本合计 ≤ 100 文件 / 128 MiB）。派单时自动快照项目资料与前置依赖至 `.office-inputs/`；Codex / Antigravity 将产出写入 `deliverables/` 后进入 **「待发布」**，审核人可对比 **开工基线 / 当前版本 / 本次交付** 三方差异，发现并发改动冲突时可退回重跑或确认发布新版本。
-- **人事、财务与多人会议**：将招聘类任务派给 **人事**（只读权限，可调用公司工具创建默认只读的新员工）；将额度核算派给 **财务**（查询账本并在公司总额内调整小队/个人额度）；在 **「聊天」** 选择 2 名员工发起双人交流，加入第 3 人自动转入会议室多轮发言并可一键转派后续任务。
-- **三级预算预留机制**：任务启动前按公司、小队、员工三层校验并预留额度，执行中按运行器实际上报 Token 扣减，结束后释放多余预留。
-
----
-
-## 技术架构与验证
-
-```text
-HTTP 操作 → SQLite 原子事务（业务状态、3D 布局与审计事件）
-        → 调度队列 → 本机运行器（Codex App Server / Pi JSON 流 / 演示运行器）
-        → 统一执行事件 → SQLite → SSE 增量推送 → 浏览器 3D / 看板视图
-```
-
-### 核心目录
-
-- `src/`：Node.js ESM 服务端（HTTP/SSE 服务、SQLite 存储、任务调度、运行器协议适配、3D 家具/墙体/地板持久化、GitHub/MCP/Skills/采集模块）
-- `public/`：Symbio 工作台前端（Three.js 3D 办公室引擎、磁吸自建空间交互、A\* 寻路、看板/项目/设置界面）
-- `apogee/`：产品介绍、交互演示与使用说明主页（React + Vite + Tailwind + 复用真实 Three.js 3D 引擎）
-- `collector/`：独立跨主机采集与只读查询 CLI（`symbio` / `symbio-agent-collector`）
-- `tools/`：平台可挂载的受控本机 MCP 工具（如 `docker-deploy-mcp.mjs` 远端 Docker 部署服务）
-- `test/`：Node 原生测试套件
-
-### 构建与测试
+### 构建与验证
 
 ```sh
-# 校验主页 TypeScript 类型与生产构建
+# 校验说明主页 TypeScript 类型与生产构建
 npm run typecheck
 npm run build
 
@@ -208,10 +193,20 @@ npm run build
 npm test
 ```
 
-测试覆盖 SQLite 事务回滚、三级 Token 并发预留与幂等上报、会议升级取消、岗位工具权限、Codex/Pi 协议回放、自动发现与远程采集、GitHub 集成、Skills 下载、公共工作区交付冲突、级联安全删除、独立随机错峰休息、3D 工位分配、从零自建空间校验、磁吸无缝转角与 A\* 穿门寻路。
-
 > 主页 Suisse 字体由 [OnlineWebFonts](https://www.onlinewebfonts.com/fonts) 提供。
 
-### Antigravity 原生运行器
+---
 
-支持通过 `agy acp` 执行任务、流式展示回复与工具阶段、收集实际 Token、交付项目文件，并使用公司/GitHub 与授权 MCP 工具。原生终端和浏览器暂不开放。详见 [安装、登录、代理与权限说明](docs/ANTIGRAVITY_RUNTIME.md)。
+## 文档中心
+
+| 文档 | 内容摘要 |
+| --- | --- |
+| [部署与运维手册](docs/DEPLOYMENT.md) | 服务常驻（systemd / launchd）、反向代理、版本升级与数据备份恢复 |
+| [运行器接入与智能体绑定](docs/AGENT_ONBOARDING.md) | 发现机制、接入运行器与员工建档授权全流程 |
+| [托管运行器执行配置](docs/MANAGED_RUNTIMES.md) | Codex / Pi / Antigravity / Claude Code / OpenCode / WorkBuddy / DeepSeek 凭据与能力范围 |
+| [Antigravity 原生执行接入](docs/ANTIGRAVITY_RUNTIME.md) | `agy acp` 安装、登录、代理、沙箱边界与 MCP 权限排查 |
+| [Docker 远端部署 MCP 指南](docs/DOCKER_DEPLOY_MCP.md) | 通过受控 stdio MCP 授权运维 Agent 执行远端 Docker Compose 部署与核验 |
+| [飞书接入与使用指南](docs/FEISHU_INTEGRATION.md) | 企业自建机器人创建、长连接、白名单与主动推送开关配置 |
+| [GitHub 集成与权限说明](docs/GITHUB_INTEGRATION.md) | 本机 `gh` 绑定、仓库级细粒度操作授权与审计追踪 |
+| [远程机器接入与采集指南](docs/REMOTE_COLLECTOR_GUIDE.md) | `symbio` 客户端安装、SSH 隧道、配对登录与日常命令（另见 [CLI 说明](collector/README.md)） |
+| [默认研发小队协作规范](docs/DEVELOPMENT_SQUAD.md) | 默认五人研发小队角色分工、交付物约定与协作流转 |
